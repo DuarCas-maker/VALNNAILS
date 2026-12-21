@@ -1,0 +1,22 @@
+{
+  "verifiedAt": "2026-12-21T21:15:14Z",
+  "projectRef": "zzeausxoxkmppfsejooa",
+  "projectName": "VALNNAILS's Project",
+  "status": "ACTIVE_HEALTHY",
+  "region": "us-east-2",
+  "postgresVersion": "17.12.0.010",
+  "publicTables": [],
+  "migrations": [],
+  "storageBuckets": 0,
+  "storageObjects": 0,
+  "storageObjectPolicies": 0,
+  "existingHelper": {
+    "name": "public.rls_auto_enable()",
+    "returns": "event_trigger",
+    "securityDefiner": true,
+    "acl": "{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+    "plannedChange": "Revoke execute from PUBLIC, anon, authenticated; preserve body and owner/trigger execution."
+  },
+  "migrationSha256": "C0803FE5128B5E0699591F0B941439DF6CDAE1187AA41B1F698C284EE6E06AA8",
+  "notes": "Read-only metadata baseline, not a full export of platform internal schemas. No customer data or secrets included. No remote mutation executed before approval."
+}

@@ -13,6 +13,7 @@ STRICT · 21/12/2026. Implementación local completa, clave privada verificada/g
 | Checks | npm run check aprobado: lint, typecheck, 59 tests, build. Ajuste final de SQL/permisos/índices verificado con 13 tests de DB/Engine de nuevo |
 | Producción aislada | smoke-production con STORAGE_PROVIDER=supabase aprobado: cerrado, 17 servicios, admin 401 y demo deshabilitada; sin Google/Supabase reales |
 | Permisos API | POST /api/supabase/verify sin sesión 401; origen ajeno 403 |
+| Permisos UI reales | Sesión Google conservada; verificación Supabase devuelve error seguro de esquema pendiente, coherente con migración no aplicada |
 | Clave real | Estado seguro saved; ACL usuario Windows/SYSTEM y cifrado. No se leyó .env.local ni el archivo de conexión en herramientas/respuestas |
 
 ## Revisión de código y límites
@@ -20,6 +21,8 @@ STRICT · 21/12/2026. Implementación local completa, clave privada verificada/g
 Se revisaron configurador, transporte, codec, Provider, RPC/SQL, recuperación, endpoint protegido y estado de conexiones. Se detectó y limitó la concesión excesiva de DELETE/UPDATE del rol backend antes de preparar el cambio remoto. No hay claves en frontend ni respuestas del proveedor expuestas. Los fallos iniciales de los tests nuevos fueron firma de recordTotals y tipo Buffer del fixture HTTP; corregidos antes de los checks completos.
 
 El entorno de pruebas no ejecuta Docker ni el stack real de Auth/Storage; el bootstrap local usa solo roles y tabla de bucket para el contrato SQL. Las comprobaciones reales de Storage, Data API y Advisor quedan supeditadas a aplicar el SQL aprobado. La clave se comprobó solo mediante lectura de Storage antes de guardarse; no demuestra que las tablas existan. El backup remoto real y su restauración integral en una copia cloud siguen pendientes. Los IDs y datos de pruebas son inventados; no se modificó la demo del usuario.
+
+Baseline remoto reconfirmado a las 21:15:14 UTC: proyecto activo, public sin tablas, sin migraciones/buckets/objetos/políticas Storage. Metadatos y ACL de la función preexistente en baseline-before-migration.json. Aprobación solicitada mediante pregunta 45; ninguna mutación remota ejecutada mientras no responda el usuario.
 
 UI verificada en navegador con anchos CSS efectivos 360, 768 y 1280, sin desbordamiento horizontal (scrollWidth inferior al viewport). Se compensó el zoom existente para medir esos anchos y se restauró el viewport al terminar. Comprobar Supabase funciona desde teclado (Enter), bloquea acciones durante la petición y muestra el error seguro esperado de esquema pendiente; no permite registrar servicios antes de la migración. Estado de éxito real pendiente de aplicar el SQL. No se hizo una auditoría completa de navegación con teclado de todas las pantallas existentes.
 
