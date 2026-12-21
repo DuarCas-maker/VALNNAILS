@@ -1,0 +1,45 @@
+{
+  "name": "agenda-de-servicios",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "setup:google": "node scripts/open-google-setup.mjs",
+    "setup:supabase": "node scripts/open-supabase-setup.mjs",
+    "backup:supabase": "tsx scripts/backup-supabase.ts",
+    "smoke:supabase": "tsx scripts/smoke-supabase.ts",
+    "dev": "next dev --hostname 127.0.0.1",
+    "dev:demo": "node scripts/dev-demo.mjs",
+    "build": "next build --webpack",
+    "start": "next start --hostname 0.0.0.0",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "google-auth-library": "11.4.1",
+    "jose": "6.3.1",
+    "lucide-react": "1.94.0",
+    "luxon": "3.7.2",
+    "next": "16.5.3",
+    "proper-lockfile": "^4.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@types/luxon": "^3.7.0",
+    "@types/node": "^24.0.0",
+    "@types/proper-lockfile": "^4.1.4",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.0"
+  }
+}

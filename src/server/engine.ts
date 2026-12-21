@@ -1,0 +1,675 @@
+import fs from "node:fs/promises";
+import lockfile from "proper-lockfile";
+import { DateTime } from "luxon";
+import { randomUUID } from "node:crypto";
+import { initialState } from "@/lib/catalog";
+import {
+  employeeConflicts,
+  refreshConflicts,
+  selectServices,
+  slotProblems,
+  snapshot,
+  totalDuration,
+} from "@/lib/domain";
+import {
+  AppError,
+  type Appointment,
+  type DataState,
+  type Receipt,
+  type ServiceRecord,
+} from "@/lib/model";
+import type { AdminCommand } from "@/lib/validation";
+import { runtime } from "./config";
+import { atomicJson, dataPath, readJson } from "./local-files";
+import { eventTime, provider, removeJournal, type Provider } from "./provider";
+type Effect =
+  | { kind: "event"; appointment: Appointment }
+  | { kind: "cancel"; id: string }
+  | { kind: "receipt"; id: string; mime: string; bytes: string };
+interface Journal {
+  state: DataState;
+  effects: Effect[];
+}
+export function audit(
+  state: DataState,
+  entity: string,
+  entityId: string,
+  action: string,
+  before: unknown,
+  after: unknown,
+  actor: string,
+) {
+  state.audit.push({
+    id: randomUUID(),
+    entity,
+    entityId,
+    action,
+    before: JSON.stringify(before ?? null),
+    after: JSON.stringify(after ?? null),
+    actor,
+    at: new Date().toISOString(),
+  });
+}
+export class Engine {
+  private state: DataState = initialState();
+  private tail: Promise<unknown> = Promise.resolve();
+  private syncAt = 0;
+  private pending = false;
+  private loaded = false;
+  public error: string | null = null;
+  public connected = false;
+  constructor(
+    private port: Provider,
+    private journalPath: string = dataPath("journal.json"),
+  ) {}
+  private async ensureReady() {
+    this.connected = await this.port.ready();
+    if (!this.connected)
+      throw new AppError(
+        "NOT_CONNECTED",
+        runtime().storageProvider === "supabase"
+          ? "Falta conectar Supabase antes de habilitar reservas."
+          : "Prepara la conexión de Google desde administración.",
+        503,
+      );
+    if (!this.loaded) {
+      this.state = await this.port.read();
+      this.loaded = true;
+    }
+  }
+  async initialize() {
+    try {
+      await this.ensureReady();
+      await this.recover();
+    } catch {
+      this.connected = false;
+      this.error = runtime().storageProvider === "supabase"
+        ? "Revisa las conexiones de Supabase y Google. Las reservas permanecen cerradas."
+        : "La conexión de Google está pendiente o necesita revisión.";
+    }
+    return this;
+  }
+  async exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.tail.then(work, work);
+    this.tail = next.catch(() => {});
+    return next;
+  }
+  async view() {
+    return this.exclusive(async () => {
+      try {
+        await this.ensureReady();
+        if (this.error || Date.now() - this.syncAt > 60000) {
+          await this.recover();
+          await this.syncLocked();
+        }
+      } catch {
+        this.connected = false;
+        this.error =
+          runtime().storageProvider === "supabase"
+            ? "Revisa las conexiones de Supabase y Google. Las reservas permanecen cerradas."
+            : "No se pudo completar la sincronización. Revisa Google y vuelve a intentarlo.";
+      }
+      const state = structuredClone(this.state);
+      state.syncError = this.error || state.syncError;
+      return {
+        state,
+        connected: this.connected && !this.pending,
+        pending: this.pending,
+      };
+    });
+  }
+  private async effects(effects: Effect[]) {
+    for (const effect of effects) {
+      if (effect.kind === "event") await this.port.upsert(effect.appointment);
+      if (effect.kind === "cancel") await this.port.cancel(effect.id);
+      if (effect.kind === "receipt")
+        await this.port.upload({
+          id: effect.id,
+          mime: effect.mime,
+          bytes: Buffer.from(effect.bytes, "base64"),
+        });
+    }
+  }
+  private async finish(journal: Journal) {
+    const remote = await this.port.read();
+    if (remote.revision === journal.state.revision - 1) {
+      await this.effects(journal.effects);
+      await this.port.write(journal.state);
+    } else if (remote.revision !== journal.state.revision)
+      throw new AppError(
+        "RECOVERY_CONFLICT",
+        "La recuperación requiere revisar la versión de los registros.",
+        503,
+      );
+    this.state = journal.state;
+    if (this.journalPath === dataPath("journal.json")) {
+      await atomicJson(dataPath("cache.json"), this.state);
+      await removeJournal();
+    } else {
+      await fs.unlink(this.journalPath);
+    }
+    this.pending = false;
+    this.error = null;
+  }
+  private async recover() {
+    const journal = await readJson<Journal>(this.journalPath);
+    if (journal) {
+      this.pending = true;
+      await this.finish(journal);
+    }
+  }
+  private async commit(next: DataState, effects: Effect[] = []) {
+    next.revision = this.state.revision + 1;
+    const journal = { state: next, effects };
+    await atomicJson(this.journalPath, journal);
+    this.pending = true;
+    try {
+      await this.finish(journal);
+    } catch {
+      this.error =
+        "Hay una operación pendiente de recuperar. Reintenta la sincronización.";
+      throw new AppError(
+        "OPERATION_PENDING",
+        "No se pudo confirmar la operación. Reintenta sin cambiar los datos; evitaremos duplicados.",
+        503,
+      );
+    }
+  }
+  private async syncLocked() {
+    if (!this.connected) return;
+    if (runtime().demo) {
+      this.syncAt = Date.now();
+      return;
+    }
+    const changes = await this.port.changes(),
+      next = structuredClone(this.state);
+    let changed = false;
+    for (const event of changes.events) {
+      const item = next.appointments.find((a) => a.googleEventId === event.id);
+      if (!item) continue;
+      const before = structuredClone(item);
+      if (event.status === "cancelled" && item.status === "confirmed") {
+        item.status = "cancelled";
+        changed = true;
+      } else if (event.status !== "cancelled" && item.status === "confirmed") {
+        const start = eventTime(event.start),
+          end = eventTime(event.end);
+        if (
+          start &&
+          end &&
+          (DateTime.fromISO(start).toMillis() !==
+            DateTime.fromISO(item.start).toMillis() ||
+            DateTime.fromISO(end).toMillis() !==
+              DateTime.fromISO(item.end).toMillis())
+        ) {
+          item.start = start;
+          item.end = end;
+          changed = true;
+        }
+      }
+      if (JSON.stringify(before) !== JSON.stringify(item)) {
+        item.updatedAt = new Date().toISOString();
+        audit(
+          next,
+          "cita",
+          item.id,
+          "Cambio desde Google",
+          before,
+          item,
+          "Google Calendar",
+        );
+      }
+    }
+    if (changes.full) {
+      const ids = new Set(changes.events.map((e) => e.id));
+      for (const item of next.appointments.filter(
+        (a) => a.status === "confirmed" && !ids.has(a.googleEventId),
+      )) {
+        const before = structuredClone(item);
+        item.status = "cancelled";
+        item.updatedAt = new Date().toISOString();
+        audit(
+          next,
+          "cita",
+          item.id,
+          "Evento ausente en Google",
+          before,
+          item,
+          "Google Calendar",
+        );
+        changed = true;
+      }
+    }
+    if (JSON.stringify(next.busy) !== JSON.stringify(changes.busy)) {
+      next.busy = changes.busy;
+      changed = true;
+    }
+    next.lastSyncAt = new Date().toISOString();
+    next.syncError = null;
+    refreshConflicts(next);
+    if (changed) await this.commit(next);
+    else this.state = next;
+    await this.port.cursor(changes.token);
+    this.syncAt = Date.now();
+    this.error = null;
+  }
+  async sync() {
+    return this.exclusive(async () => {
+      await this.ensureReady();
+      await this.recover();
+      await this.syncLocked();
+      await this.port.watch();
+      return structuredClone(this.state);
+    });
+  }
+  async reload() {
+    return this.exclusive(async () => {
+      this.loaded = false;
+      await this.ensureReady();
+      return this.connected;
+    });
+  }
+  async book(
+    input: {
+      key: string;
+      name: string;
+      phone: string;
+      services: string[];
+      start: string;
+      depositCOP: number;
+    },
+    receipt?: Omit<Receipt, "id">,
+  ) {
+    return this.exclusive(async () => {
+      await this.ensureReady();
+      await this.recover();
+      await this.syncLocked();
+      const existing = this.state.appointments.find((a) => a.key === input.key);
+      if (existing) {
+        if (
+          existing.name !== input.name ||
+          existing.phone !== input.phone ||
+          this.state.payments
+            .filter((p) => p.appointmentId === existing.id)
+            .reduce((sum, p) => sum + p.amountCOP, 0) !== input.depositCOP ||
+          DateTime.fromISO(existing.start).toMillis() !==
+            DateTime.fromISO(input.start).toMillis() ||
+          JSON.stringify(existing.lines.map((l) => l.serviceId)) !==
+            JSON.stringify(input.services)
+        )
+          throw new AppError(
+            "KEY_REUSED",
+            "Inicia una nueva reserva para cambiar esos datos.",
+            409,
+          );
+        return structuredClone(existing);
+      }
+      const services = selectServices(this.state, input.services),
+        minutes = totalDuration(services),
+        problems = slotProblems(this.state, input.start, minutes);
+      if (problems.length)
+        throw new AppError(
+          "SLOT_UNAVAILABLE",
+          problems[0] + ". Selecciona otro horario.",
+          409,
+        );
+      if (input.depositCOP > 0 && !receipt)
+        throw new AppError(
+          "RECEIPT_REQUIRED",
+          "Adjunta el comprobante del abono.",
+        );
+      const next = structuredClone(this.state),
+        id = randomUUID(),
+        at = new Date().toISOString(),
+        item: Appointment = {
+          id,
+          key: input.key,
+          name: input.name,
+          phone: input.phone,
+          start: input.start,
+          end: DateTime.fromISO(input.start).plus({ minutes }).toISO()!,
+          status: "confirmed",
+          lines: snapshot(services),
+          conflicts: [],
+          googleEventId: "bk" + id.replaceAll("-", ""),
+          createdAt: at,
+          updatedAt: at,
+        },
+        effects: Effect[] = [];
+      next.appointments.push(item);
+      if (input.depositCOP > 0 && receipt) {
+        const receiptId = await this.port.receiptId();
+        next.payments.push({
+          id: randomUUID(),
+          appointmentId: id,
+          recordId: null,
+          amountCOP: input.depositCOP,
+          receiptId,
+          status: "pending",
+          createdAt: at,
+          updatedAt: at,
+        });
+        effects.push({
+          kind: "receipt",
+          id: receiptId,
+          mime: receipt.mime,
+          bytes: receipt.bytes.toString("base64"),
+        });
+      }
+      audit(
+        next,
+        "cita",
+        id,
+        "Reserva creada",
+        null,
+        item,
+        "Formulario público",
+      );
+      effects.push({ kind: "event", appointment: item });
+      await this.commit(next, effects);
+      return structuredClone(item);
+    });
+  }
+  async command(
+    expectedRevision: number,
+    command: AdminCommand,
+    actor: string,
+  ) {
+    return this.exclusive(async () => {
+      await this.ensureReady();
+      await this.recover();
+      await this.syncLocked();
+      if (expectedRevision !== this.state.revision)
+        throw new AppError(
+          "VERSION_CONFLICT",
+          "Hay cambios más recientes. Recarga los datos antes de guardar.",
+          409,
+        );
+      const next = structuredClone(this.state),
+        effects: Effect[] = [],
+        at = new Date().toISOString();
+      const appointment = (id: string) => {
+        const value = next.appointments.find((a) => a.id === id);
+        if (!value)
+          throw new AppError("NOT_FOUND", "No se encontró la cita.", 404);
+        return value;
+      };
+      const employee = (id: string | null) => {
+        if (id && !next.employees.some((e) => e.id === id && e.active))
+          throw new AppError("EMPLOYEE", "Selecciona un empleado activo.");
+      };
+      switch (command.type) {
+        case "settings":
+          audit(
+            next,
+            "configuracion",
+            "general",
+            "Configuración actualizada",
+            next.settings,
+            command.settings,
+            actor,
+          );
+          next.settings = command.settings;
+          break;
+        case "catalog": {
+          const index = next.services.findIndex(
+            (s) => s.id === command.service.id,
+          );
+          if (index < 0)
+            throw new AppError("SERVICE", "No se encontró el servicio.");
+          audit(
+            next,
+            "catalogo",
+            command.service.id,
+            "Servicio actualizado",
+            next.services[index],
+            command.service,
+            actor,
+          );
+          next.services[index] = command.service;
+          break;
+        }
+        case "employee": {
+          const old = command.id
+            ? next.employees.find((e) => e.id === command.id)
+            : null;
+          if (command.id && !old)
+            throw new AppError("EMPLOYEE", "No se encontró el empleado.");
+          const item = {
+            id: old?.id || randomUUID(),
+            name: command.name,
+            active: command.active,
+          };
+          audit(
+            next,
+            "empleado",
+            item.id,
+            old ? "Empleado actualizado" : "Empleado creado",
+            old,
+            item,
+            actor,
+          );
+          if (old) Object.assign(old, item);
+          else next.employees.push(item);
+          break;
+        }
+        case "assign": {
+          const item = appointment(command.appointmentId),
+            line = item.lines.find((l) => l.id === command.lineId);
+          if (!line || item.status !== "confirmed")
+            throw new AppError(
+              "ASSIGNMENT",
+              "La cita no permite esta asignación.",
+            );
+          employee(command.employeeId);
+          if (employeeConflicts(next, item, line.id, command.employeeId))
+            throw new AppError(
+              "EMPLOYEE_BUSY",
+              "Ese empleado ya tiene un servicio en ese horario.",
+              409,
+            );
+          audit(
+            next,
+            "asignacion",
+            line.id,
+            "Empleado asignado",
+            line.employeeId,
+            command.employeeId,
+            actor,
+          );
+          line.employeeId = command.employeeId;
+          item.updatedAt = at;
+          break;
+        }
+        case "reschedule": {
+          const item = appointment(command.id);
+          if (item.status !== "confirmed")
+            throw new AppError(
+              "STATUS",
+              "Solo se pueden mover citas confirmadas.",
+            );
+          const minutes = totalDuration(item.lines),
+            problems = slotProblems(
+              next,
+              command.start,
+              minutes,
+              DateTime.now(),
+              item.id,
+              false,
+            );
+          if (problems.length)
+            throw new AppError("SLOT_UNAVAILABLE", problems[0], 409);
+          const before = structuredClone(item);
+          item.start = command.start;
+          item.end = DateTime.fromISO(command.start).plus({ minutes }).toISO()!;
+          item.updatedAt = at;
+          for (const line of item.lines)
+            if (employeeConflicts(next, item, line.id, line.employeeId))
+              throw new AppError(
+                "EMPLOYEE_BUSY",
+                "Un empleado asignado ya está ocupado en el nuevo horario.",
+                409,
+              );
+          audit(next, "cita", item.id, command.reason, before, item, actor);
+          effects.push({ kind: "event", appointment: item });
+          break;
+        }
+        case "cancel": {
+          const item = appointment(command.id);
+          if (item.status !== "confirmed")
+            throw new AppError("STATUS", "Esta cita ya no está activa.");
+          const before = structuredClone(item);
+          item.status = "cancelled";
+          item.updatedAt = at;
+          audit(next, "cita", item.id, command.reason, before, item, actor);
+          effects.push({ kind: "cancel", id: item.googleEventId });
+          break;
+        }
+        case "payment": {
+          const item = next.payments.find((p) => p.id === command.id);
+          if (!item) throw new AppError("PAYMENT", "No se encontró el abono.");
+          const before = structuredClone(item);
+          item.status = command.status;
+          item.updatedAt = at;
+          audit(
+            next,
+            "abono",
+            item.id,
+            "Estado del abono actualizado",
+            before,
+            item,
+            actor,
+          );
+          break;
+        }
+        case "record": {
+          const data = command.record,
+            existing = data.id
+              ? next.records.find((r) => r.id === data.id)
+              : null;
+          if (data.id && !existing)
+            throw new AppError("RECORD", "No se encontró el registro.");
+          if (existing?.status === "annulled")
+            throw new AppError(
+              "RECORD",
+              "Un registro anulado se conserva como historial.",
+            );
+          const linked = data.appointmentId
+            ? appointment(data.appointmentId)
+            : null;
+          if (linked?.status === "cancelled")
+            throw new AppError("RECORD", "La cita está cancelada.");
+          if (
+            linked &&
+            next.records.some(
+              (r) =>
+                r.id !== existing?.id &&
+                r.appointmentId === linked.id &&
+                r.status === "active",
+            )
+          )
+            throw new AppError(
+              "RECORD_EXISTS",
+              "La cita ya tiene un registro activo.",
+              409,
+            );
+          const services = selectServices(
+              next,
+              data.lines.map((l) => l.serviceId),
+              false,
+            ),
+            lines = services.map((s, i) => {
+              const previous =
+                  existing?.lines.find((l) => l.serviceId === s.id) ||
+                  linked?.lines.find((l) => l.serviceId === s.id),
+                input = data.lines[i];
+              if (input.employeeId !== previous?.employeeId)
+                employee(input.employeeId);
+              return {
+                ...(previous || snapshot([s])[0]),
+                employeeId: input.employeeId,
+                extraCOP: input.extraCOP,
+              };
+            });
+          const record: ServiceRecord = {
+            id: existing?.id || randomUUID(),
+            appointmentId: linked?.id || null,
+            name: data.name,
+            phone: data.phone,
+            date: data.date,
+            lines,
+            collectedCOP: data.collectedCOP,
+            status: "active",
+            createdAt: existing?.createdAt || at,
+            updatedAt: at,
+          };
+          audit(
+            next,
+            "registro",
+            record.id,
+            data.reason,
+            existing,
+            record,
+            actor,
+          );
+          if (existing) Object.assign(existing, record);
+          else next.records.push(record);
+          if (linked) {
+            linked.status = "completed";
+            linked.updatedAt = at;
+          }
+          break;
+        }
+        case "annul": {
+          const item = next.records.find((r) => r.id === command.id);
+          if (!item || item.status === "annulled")
+            throw new AppError("RECORD", "No se encontró un registro activo.");
+          const before = structuredClone(item);
+          item.status = "annulled";
+          item.updatedAt = at;
+          audit(next, "registro", item.id, command.reason, before, item, actor);
+          break;
+        }
+      }
+      refreshConflicts(next);
+      await this.commit(next, effects);
+      return structuredClone(this.state);
+    });
+  }
+  async download(id: string) {
+    if (!this.state.payments.some((p) => p.receiptId === id))
+      throw new AppError("NOT_FOUND", "No se encontró el comprobante.", 404);
+    return this.port.download(id);
+  }
+}
+const shared = globalThis as typeof globalThis & {
+  agendaEngine?: Promise<Engine>;
+  agendaLeaseHealthy?: boolean;
+};
+export async function engine(): Promise<Engine> {
+  if (shared.agendaLeaseHealthy === false)
+    throw new AppError(
+      "LEASE_LOST",
+      "La instancia perdió el acceso exclusivo. Reinicia el servicio.",
+      503,
+    );
+  if (!shared.agendaEngine)
+    shared.agendaEngine = (async () => {
+      await fs.mkdir(runtime().dataDir, { recursive: true, mode: 0o700 });
+      await lockfile.lock(dataPath("writer"), {
+        realpath: false,
+        stale: 30000,
+        update: 10000,
+        retries: 0,
+        onCompromised: () => {
+          shared.agendaLeaseHealthy = false;
+        },
+      });
+      shared.agendaLeaseHealthy = true;
+      return new Engine(provider()).initialize();
+    })().catch((error) => {
+      shared.agendaEngine = undefined;
+      throw error;
+    });
+  return shared.agendaEngine;
+}

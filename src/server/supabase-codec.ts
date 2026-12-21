@@ -1,0 +1,73 @@
+import { AppError, type DataState, type ServiceLine } from "@/lib/model";
+import { settingsSchema } from "@/lib/validation";
+
+type Row = Record<string, unknown>;
+export interface DatabaseState {
+  meta: Row;
+  services: Row[];
+  employees: Row[];
+  appointments: Row[];
+  appointment_lines: Row[];
+  records: Row[];
+  record_lines: Row[];
+  payments: Row[];
+  audit: Row[];
+  busy: Row[];
+}
+const fields = {
+  services: { id: "id", category: "category", name: "name", baseCOP: "base_cop", durationMin: "duration_min", active: "active" },
+  employees: { id: "id", name: "name", active: "active" },
+  appointments: { id: "id", key: "booking_key", name: "name", phone: "phone", start: "starts_at", end: "ends_at", status: "status", conflicts: "conflicts", googleEventId: "google_event_id", createdAt: "created_at", updatedAt: "updated_at" },
+  records: { id: "id", appointmentId: "appointment_id", name: "name", phone: "phone", date: "service_date", collectedCOP: "collected_cop", status: "status", createdAt: "created_at", updatedAt: "updated_at" },
+  payments: { id: "id", appointmentId: "appointment_id", recordId: "record_id", amountCOP: "amount_cop", receiptId: "receipt_id", status: "status", createdAt: "created_at", updatedAt: "updated_at" },
+  audit: { id: "id", entity: "entity", entityId: "entity_id", action: "action", before: "before_value", after: "after_value", actor: "actor", at: "at" },
+  busy: { id: "id", start: "starts_at", end: "ends_at" },
+  lines: { id: "id", serviceId: "service_id", category: "category", name: "name", baseCOP: "base_cop", durationMin: "duration_min", employeeId: "employee_id" },
+} satisfies Record<string, Record<string, string>>;
+
+function encode(value: object, map: Record<string, string>, position: number): Row {
+  return { position, ...Object.fromEntries(Object.entries(map).map(([app, db]) => [db, (value as Row)[app]])) };
+}
+function decode(value: Row, map: Record<string, string>): Row {
+  const decoded = Object.fromEntries(Object.entries(map).map(([app, db]) => [app, value[db]]));
+  for (const key of ["start", "end", "createdAt", "updatedAt", "at"])
+    if (typeof decoded[key] === "string") decoded[key] = new Date(decoded[key] as string).toISOString();
+  return decoded;
+}
+export function encodeDatabase(state: DataState): DatabaseState {
+  return {
+    meta: { singleton: true, schema_version: state.schemaVersion, revision: state.revision, settings: state.settings, last_sync_at: state.lastSyncAt, sync_error: state.syncError },
+    services: state.services.map((v, i) => encode(v, fields.services, i)),
+    employees: state.employees.map((v, i) => encode(v, fields.employees, i)),
+    appointments: state.appointments.map((v, i) => encode(v, fields.appointments, i)),
+    appointment_lines: state.appointments.flatMap(v => v.lines.map((l, i) => ({ ...encode(l, fields.lines, i), appointment_id: v.id }))),
+    records: state.records.map((v, i) => encode(v, fields.records, i)),
+    record_lines: state.records.flatMap(v => v.lines.map((l, i) => ({ ...encode(l, fields.lines, i), record_id: v.id, extra_cop: l.extraCOP }))),
+    payments: state.payments.map((v, i) => encode(v, fields.payments, i)),
+    audit: state.audit.map((v, i) => encode(v, fields.audit, i)),
+    busy: state.busy.map((v, i) => encode(v, fields.busy, i)),
+  };
+}
+export function decodeDatabase(input: unknown): DataState {
+  if (!input || typeof input !== "object") throw new AppError("STORAGE_SCHEMA", "Falta preparar el esquema de Supabase.", 503);
+  const db = input as DatabaseState;
+  const settings = settingsSchema.safeParse(db.meta?.settings);
+  if (db.meta?.schema_version !== 1 || !Number.isSafeInteger(db.meta?.revision) ||
+    !settings.success ||
+    Object.keys(fields).filter(k => k !== "lines").some(k => !Array.isArray(db[k as keyof DatabaseState])) ||
+    !Array.isArray(db.appointment_lines) || !Array.isArray(db.record_lines))
+    throw new AppError("STORAGE_SCHEMA", "El esquema de Supabase no es compatible.", 503);
+  const line = (value: Row) => decode(value, fields.lines) as unknown as ServiceLine;
+  return {
+    schemaVersion: 1, revision: Number(db.meta.revision), settings: settings.data!,
+    services: db.services.map(v => decode(v, fields.services)) as unknown as DataState["services"],
+    employees: db.employees.map(v => decode(v, fields.employees)) as unknown as DataState["employees"],
+    appointments: db.appointments.map(v => ({ ...decode(v, fields.appointments), lines: db.appointment_lines.filter(l => l.appointment_id === v.id).map(line) })) as unknown as DataState["appointments"],
+    records: db.records.map(v => ({ ...decode(v, fields.records), lines: db.record_lines.filter(l => l.record_id === v.id).map(l => ({ ...line(l), extraCOP: Number(l.extra_cop) })) })) as unknown as DataState["records"],
+    payments: db.payments.map(v => decode(v, fields.payments)) as unknown as DataState["payments"],
+    audit: db.audit.map(v => decode(v, fields.audit)) as unknown as DataState["audit"],
+    busy: db.busy.map(v => decode(v, fields.busy)) as unknown as DataState["busy"],
+    lastSyncAt: db.meta.last_sync_at ? new Date(String(db.meta.last_sync_at)).toISOString() : null,
+    syncError: db.meta.sync_error as string | null,
+  };
+}

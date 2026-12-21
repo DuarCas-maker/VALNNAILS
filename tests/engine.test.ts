@@ -1,0 +1,252 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { DateTime } from "luxon";
+import { initialState } from "../src/lib/catalog";
+import { Engine } from "../src/server/engine";
+import { encodeTables, decodeTables } from "../src/server/sheets-codec";
+import type { Provider } from "../src/server/provider";
+import type { Appointment, GoogleEvent } from "../src/lib/model";
+async function cleanup(dir: string) {
+  const target = await fs.realpath(dir);
+  const temporaryRoot = await fs.realpath(os.tmpdir());
+  assert.equal(path.dirname(target).toLowerCase(), temporaryRoot.toLowerCase());
+  assert(path.basename(target).startsWith("agenda-test-"));
+  await fs.rm(target, { recursive: true, force: true });
+}
+test("una instancia nueva recupera el diario después de un fallo parcial", async () => {
+  const f = await fixture();
+  try {
+    const input = f.input();
+    f.fail();
+    await assert.rejects(f.engine.book(input));
+    const restarted = await new Engine(f.port, f.journal).initialize();
+    const result = await restarted.book(input);
+    assert.equal(result.id, f.state().appointments[0].id);
+    assert.equal(f.state().appointments.length, 1);
+    assert.equal(f.calendar.size, 1);
+    await assert.rejects(fs.access(f.journal));
+  } finally {
+    await cleanup(f.dir);
+  }
+});
+async function fixture() {
+  let state = initialState(true),
+    failWrite = false,
+    events: GoogleEvent[] = [];
+  state.settings.capacity = 1;
+  state.settings.weekly.forEach(
+    (d) => (d.intervals = [{ start: "09:00", end: "18:00" }]),
+  );
+  const calendar = new Map<string, Appointment>(),
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "agenda-test-")),
+    journal = path.join(dir, "journal.json");
+  const port: Provider = {
+    ready: async () => true,
+    read: async () => structuredClone(state),
+    write: async (next) => {
+      if (failWrite) {
+        failWrite = false;
+        throw new Error("SIMULATED_TIMEOUT");
+      }
+      state = structuredClone(next);
+    },
+    upsert: async (item) => {
+      calendar.set(item.id, structuredClone(item));
+    },
+    cancel: async (id) => {
+      for (const [key, item] of calendar)
+        if (item.googleEventId === id) calendar.delete(key);
+    },
+    receiptId: async () => randomUUID(),
+    upload: async () => {},
+    download: async () => ({ mime: "image/png", bytes: Buffer.alloc(0) }),
+    changes: async () => ({ events, full: false, busy: [] }),
+    cursor: async () => {},
+    watch: async () => {},
+  };
+  const engine = await new Engine(port, journal).initialize(),
+    start = DateTime.now()
+      .setZone("America/Bogota")
+      .startOf("day")
+      .plus({ days: 2, hours: 9 })
+      .toISO()!;
+  const input = () => ({
+    key: randomUUID(),
+    name: "Cliente de prueba",
+    phone: "+573000000000",
+    services: ["semi-manos"],
+    start,
+    depositCOP: 0,
+  });
+  return {
+    port,
+    engine,
+    calendar,
+    journal,
+    input,
+    state: () => state,
+    fail: () => {
+      failWrite = true;
+    },
+    events: (value: GoogleEvent[]) => {
+      events = value;
+    },
+    dir,
+  };
+}
+test("dos reservas paralelas para el último cupo solo confirman una", async () => {
+  const f = await fixture();
+  try {
+    const results = await Promise.allSettled([
+      f.engine.book(f.input()),
+      f.engine.book(f.input()),
+    ]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(f.state().appointments.length, 1);
+    assert.equal(f.calendar.size, 1);
+  } finally {
+    await cleanup(f.dir);
+  }
+});
+test("doble envío conserva reserva y no duplica evento ni abono", async () => {
+  const f = await fixture();
+  try {
+    const input = f.input(),
+      first = await f.engine.book(input),
+      second = await f.engine.book(input);
+    assert.equal(first.id, second.id);
+    assert.equal(f.calendar.size, 1);
+    assert.equal(f.state().appointments.length, 1);
+    await assert.rejects(f.engine.book({ ...input, name: "Otro nombre" }));
+  } finally {
+    await cleanup(f.dir);
+  }
+});
+test("fallo entre Calendar y Sheets deja diario y el reintento lo recupera", async () => {
+  const f = await fixture();
+  try {
+    const input = f.input();
+    f.fail();
+    await assert.rejects(f.engine.book(input), /No se pudo confirmar/);
+    assert.equal(f.calendar.size, 1);
+    assert.equal(f.state().appointments.length, 0);
+    await fs.access(f.journal);
+    const retry = await f.engine.book(input);
+    assert.equal(retry.id, f.state().appointments[0].id);
+    assert.equal(f.calendar.size, 1);
+    await assert.rejects(fs.access(f.journal));
+  } finally {
+    await cleanup(f.dir);
+  }
+});
+test("movimientos conflictivos desde Google se importan; eliminaciones cancelan sin borrar", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.engine.book(f.input()),
+      start = DateTime.fromISO(a.start).set({ hour: 23 }).toISO()!;
+    f.events([
+      {
+        id: a.googleEventId,
+        status: "confirmed",
+        start: { dateTime: start },
+        end: {
+          dateTime: DateTime.fromISO(start).plus({ minutes: 30 }).toISO()!,
+        },
+      },
+    ]);
+    await f.engine.sync();
+    assert.equal(f.state().appointments[0].start, start);
+    assert(f.state().appointments[0].conflicts.length >= 2);
+    f.events([{ id: a.googleEventId, status: "cancelled" }]);
+    await f.engine.sync();
+    assert.equal(f.state().appointments[0].status, "cancelled");
+    assert(f.state().audit.length >= 3);
+  } finally {
+    await cleanup(f.dir);
+  }
+});
+test("Sheets: roundtrip conserva relaciones, importes y auditoría larga", async () => {
+  const f = await fixture();
+  try {
+    await f.engine.book(f.input());
+    const state = f.state();
+    state.audit.push({
+      id: "auditoria-larga",
+      entity: "configuracion",
+      entityId: "general",
+      action: "Prueba",
+      before: "A".repeat(65000),
+      after: "B".repeat(80000),
+      actor: "prueba",
+      at: new Date().toISOString(),
+    });
+    state.employees[0].name = "=texto, no fórmula";
+    const tables = encodeTables(state),
+      roundtrip = decodeTables(tables);
+    assert.deepEqual(roundtrip, state);
+    assert(
+      tables.every((t) =>
+        t.rows.every((row) =>
+          row.every((cell) => typeof cell !== "string" || cell.length <= 30000),
+        ),
+      ),
+    );
+  } finally {
+    await cleanup(f.dir);
+  }
+});
+test("corrección de registro mantiene base histórica y anulación conserva auditoría", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.engine.book(f.input()),
+      data = {
+        appointmentId: a.id,
+        name: a.name,
+        phone: a.phone,
+        date: DateTime.fromISO(a.start).toISODate()!,
+        collectedCOP: 0,
+        lines: [{ serviceId: "semi-manos", extraCOP: 50000, employeeId: null }],
+        reason: "Servicio realizado",
+      };
+    let state = await f.engine.command(
+      f.state().revision,
+      { type: "record", record: data },
+      "prueba",
+    );
+    const record = state.records[0];
+    assert.equal(record.lines[0].baseCOP, 50000);
+    const service = state.services.find((s) => s.id === "semi-manos")!;
+    state = await f.engine.command(
+      state.revision,
+      { type: "catalog", service: { ...service, baseCOP: 99000 } },
+      "prueba",
+    );
+    state = await f.engine.command(
+      state.revision,
+      {
+        type: "record",
+        record: {
+          ...data,
+          id: record.id,
+          lines: [{ ...data.lines[0], extraCOP: 60000 }],
+          reason: "Corrección del extra",
+        },
+      },
+      "prueba",
+    );
+    assert.equal(state.records[0].lines[0].baseCOP, 50000);
+    state = await f.engine.command(
+      state.revision,
+      { type: "annul", id: record.id, reason: "Registro anulado de prueba" },
+      "prueba",
+    );
+    assert.equal(state.records[0].status, "annulled");
+    assert(state.audit.filter((x) => x.entity === "registro").length >= 3);
+  } finally {
+    await cleanup(f.dir);
+  }
+});

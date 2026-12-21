@@ -1,0 +1,32 @@
+services:
+  agenda:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    environment:
+      NODE_ENV: production
+      APP_MODE: google
+      APP_URL: ${APP_URL:?Configura el dominio HTTPS}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Configura la cuenta administradora}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Configura el cliente OAuth}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Configura el secreto OAuth}
+      SESSION_SECRET: ${SESSION_SECRET:?Configura la clave de sesion}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?Configura la clave de cifrado}
+      DATA_DIR: /data
+      START_BACKGROUND_JOBS: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    expose:
+      - "3000"
+    volumes:
+      - agenda_data:/data
+    networks:
+      - dokploy-network
+    mem_limit: 512m
+    deploy:
+      replicas: 1
+volumes:
+  agenda_data:
+networks:
+  dokploy-network:
+    external: true
