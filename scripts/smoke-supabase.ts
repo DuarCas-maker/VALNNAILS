@@ -8,7 +8,8 @@ import { RECEIPT_BUCKET, supabaseConnection, supabaseStore } from "../src/server
 async function main() {
   let cleanup: (() => Promise<void>) | undefined;
   try {
-    process.loadEnvFile(path.resolve(".env.local"));
+    try { process.loadEnvFile(path.resolve(".env.local")); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     await supabaseStore.check();
     const state = await supabaseStore.read();
     assert.equal(state.services.length, 17);

@@ -1,6 +1,6 @@
 # Agenda de servicios
 
-Reservas y administración de VALNNAILS. Next.js, React y TypeScript. Integración en preparación: Google Calendar para la agenda y Supabase para datos y comprobantes privados. El adaptador anterior de Google Sheets permanece disponible para compatibilidad.
+Reservas y administración de VALNNAILS. Next.js, React y TypeScript. Google Calendar para la agenda y adaptador Supabase para datos y comprobantes privados, con migración inicial preparada y pendiente de aprobación remota. El adaptador anterior de Google Sheets permanece disponible para compatibilidad.
 
 ## Demostración local
 
@@ -40,6 +40,9 @@ Sigue [Configuración Google](docs/google-setup.md). Se usa OAuth, no una API ke
 - [Especificación confirmada](specs/agenda-servicios/spec.md)
 - [Evidencia de verificación](specs/agenda-servicios/verification.md)
 - [Plan de conexión Calendar y Supabase](specs/google-supabase/spec.md)
+- [Operación y respaldo Supabase](docs/supabase.md)
+- [Migración remota preparada y alcance](specs/google-supabase/remote-change.md)
+- [Pruebas del adaptador Supabase](specs/google-supabase/verification-supabase.md)
 
 Una instancia Node con volumen persistente. No ejecutar réplicas simultáneas ni reutilizar el volumen de producción en QA.
 

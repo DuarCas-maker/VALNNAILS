@@ -6,7 +6,8 @@ import { backupSupabase } from "../src/server/supabase-backup";
 
 async function main() {
   try {
-    process.loadEnvFile(path.resolve(".env.local"));
+    try { process.loadEnvFile(path.resolve(".env.local")); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     await supabaseStore.check();
     const folder = "backups/" + new Date().toISOString().replace(/[:.]/g, "-") + "-" + randomUUID();
     const result = await backupSupabase(supabaseStore, (name, value) => savePrivate(folder + "/" + name, value));
