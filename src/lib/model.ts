@@ -155,6 +155,7 @@ export interface GoogleEvent {
   status?: string;
   etag?: string;
   summary?: string;
+  description?: string;
   transparency?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };

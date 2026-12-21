@@ -11,6 +11,7 @@ import { runtime, googleConfigured } from "./config";
 import { readPrivate, savePrivate } from "./local-files";
 import { encodeTables, decodeTables, type Cell } from "./sheets-codec";
 import { prepareCalendarResource } from "./calendar-resource";
+import { calendarEventContent } from "./calendar-event";
 export interface Resources {
   spreadsheetId: string;
   calendarId: string;
@@ -315,27 +316,30 @@ export async function writeGoogleState(state: DataState) {
     { requests },
   );
 }
-export async function upsertGoogleEvent(appointment: Appointment) {
-  const r = await resources();
+export interface GoogleEventDependencies {
+  readResources: typeof resources;
+  request: typeof requestGoogle;
+}
+export async function upsertGoogleEvent(
+  appointment: Appointment,
+  { readResources, request }: GoogleEventDependencies = {
+    readResources: resources,
+    request: requestGoogle,
+  },
+) {
+  const r = await readResources();
   if (!r)
     throw new AppError("NOT_CONNECTED", "Falta conectar Google Calendar.", 503);
   const body = {
     id: appointment.googleEventId,
-    summary:
-      appointment.name +
-      " · " +
-      appointment.lines.map((l) => l.category + " · " + l.name).join(" / "),
-    description:
-      "Reserva " +
-      appointment.id +
-      " · Ver detalles y asignaciones en administración.",
+    ...calendarEventContent(appointment),
     start: { dateTime: appointment.start, timeZone: "America/Bogota" },
     end: { dateTime: appointment.end, timeZone: "America/Bogota" },
     transparency: "opaque",
     extendedProperties: { private: { agendaBookingId: appointment.id } },
   };
   try {
-    const existing = await requestGoogle<GoogleEvent>(
+    const existing = await request<GoogleEvent>(
       eventsUrl(r) + "/" + appointment.googleEventId,
     );
     if (existing.status === "cancelled")
@@ -347,10 +351,11 @@ export async function upsertGoogleEvent(appointment: Appointment) {
     if (
       existing.start?.dateTime === appointment.start &&
       existing.end?.dateTime === appointment.end &&
-      existing.summary === body.summary
+      existing.summary === body.summary &&
+      existing.description === body.description
     )
       return;
-    await requestGoogle(
+    await request(
       eventsUrl(r) + "/" + appointment.googleEventId,
       "PATCH",
       body,
@@ -358,10 +363,10 @@ export async function upsertGoogleEvent(appointment: Appointment) {
   } catch (error) {
     if (googleStatus(error) !== 404) throw error;
     try {
-      await requestGoogle(eventsUrl(r), "POST", body);
+      await request(eventsUrl(r), "POST", body);
     } catch (createError) {
       if (googleStatus(createError) !== 409) throw createError;
-      const existing = await requestGoogle<GoogleEvent>(
+      const existing = await request<GoogleEvent>(
         eventsUrl(r) + "/" + appointment.googleEventId,
       );
       if (
