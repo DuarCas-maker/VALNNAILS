@@ -8,7 +8,7 @@ import { snapshot } from "../src/lib/domain";
 import { encodeDatabase, decodeDatabase } from "../src/server/supabase-codec";
 import type { DataState } from "../src/lib/model";
 
-const migration = () => fs.readFile("supabase/migrations/20261221205741_valnnails_storage.sql", "utf8");
+const migration = () => fs.readFile("supabase/migrations/20261221211613_valnnails_storage.sql", "utf8");
 const bootstrap = `create role anon; create role authenticated; create role service_role bypassrls;
   grant usage on schema public to anon,authenticated,service_role;
   create schema storage;

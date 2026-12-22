@@ -20,7 +20,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
   t.after(async () => { await db.close(); assert(path.resolve(root).startsWith(path.resolve(prefix))); await fs.rm(root, { recursive: true, force: true }); });
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);`);
-  await db.exec(await fs.readFile("supabase/migrations/20261221205741_valnnails_storage.sql", "utf8"));
+  await db.exec(await fs.readFile("supabase/migrations/20261221211613_valnnails_storage.sql", "utf8"));
   const files = new Map<string, { mime: string; bytes: Buffer }>(), events = new Set<string>();
   let failures = 0;
   const store = new SupabaseStore(async () => ({ url: SUPABASE_PROJECT_URL, secret: "sb_secret_synthetic_local_integration_12345" }), async (url, options) => {

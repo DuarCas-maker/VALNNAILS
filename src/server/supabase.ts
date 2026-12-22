@@ -4,6 +4,7 @@ import { runtime } from "./config";
 import { readPrivate } from "./local-files";
 import { validateImage } from "./security";
 import { decodeDatabase, encodeDatabase } from "./supabase-codec";
+import type { Database } from "@/lib/database.types";
 
 export const SUPABASE_PROJECT_URL = "https://zzeausxoxkmppfsejooa.supabase.co";
 export const RECEIPT_BUCKET = "valnnails-receipts";
@@ -53,7 +54,7 @@ export class SupabaseStore {
     }
     throw new AppError("SUPABASE_UNAVAILABLE", "Supabase no está disponible.", 503);
   }
-  private async rpc<T>(name: string, body = {}): Promise<T> {
+  private async rpc<T>(name: Extract<keyof Database["public"]["Functions"], `valn_${string}`>, body = {}): Promise<T> {
     const response = await this.request("/rest/v1/rpc/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     try { return await response.json() as T; }
     catch { throw new AppError("STORAGE_SCHEMA", "Supabase devolvió una respuesta no válida.", 503); }
