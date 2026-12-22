@@ -6,6 +6,7 @@ import { DateTime } from "luxon";
 import {
   ArrowUpRight,
   CalendarDays,
+  ListTodo,
   ClipboardList,
   Wallet,
   Users,
@@ -15,6 +16,7 @@ import {
   History,
   RefreshCw,
   Plus,
+  Search,
   ChevronRight,
   Copy,
   Check,
@@ -27,7 +29,7 @@ import {
 import type { AdminData, Appointment, ServiceRecord, Audit } from "@/lib/model";
 import { ZONE } from "@/lib/model";
 import type { AdminCommand } from "@/lib/validation";
-import { localDate, localTime, money } from "@/lib/format";
+import { duration, localDate, localTime, money } from "@/lib/format";
 import { recordTotals, verifiedDeposits } from "@/lib/finance";
 import { businessName } from "@/lib/branding";
 import { Brand } from "./brand";
@@ -39,7 +41,8 @@ import { AppointmentForm } from "./admin-appointment";
 import { Availability, Catalog, Team } from "./admin-settings";
 import type { SaveCommand } from "./admin-types";
 const navigation = [
-  { id: "agenda", label: "Agendamiento", icon: CalendarDays },
+  { id: "agenda", label: "Agendamiento", icon: ListTodo },
+  { id: "calendar", label: "Calendario", icon: CalendarDays },
   { id: "records", label: "Servicios realizados", icon: ClipboardList },
   { id: "payments", label: "Abonos", icon: Wallet },
   { id: "team", label: "Equipo", icon: Users },
@@ -71,6 +74,9 @@ export function Admin({ initial }: { initial: AdminData }) {
       kind: "success" | "error";
     } | null>(null),
 
+    [search, setSearch] = useState(""),
+    [filterDate, setFilterDate] = useState(""),
+    [status, setStatus] = useState("upcoming"),
     [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
     [detail, setDetail] = useState<string | null>(null),
     [record, setRecord] = useState<RecordTarget | null>(null),
@@ -160,6 +166,27 @@ export function Admin({ initial }: { initial: AdminData }) {
       .flatMap((a) => a.lines)
       .filter((l) => !l.employeeId).length,
     pending = state.payments.filter((p) => p.status === "pending");
+  const appointments = state.appointments
+    .filter(
+      (a) =>
+        (status === "all" ||
+          (status === "upcoming" && a.status === "confirmed") ||
+          a.status === status) &&
+        (!filterDate ||
+          DateTime.fromISO(a.start).setZone(ZONE).toISODate() === filterDate) &&
+        (!search ||
+          (
+            a.name +
+            " " +
+            a.phone +
+            " " +
+            a.lines.map((l) => l.category + " " + l.name).join(" ")
+          )
+            .toLowerCase()
+            .includes(search.toLowerCase())),
+    )
+    .sort((a, b) => a.start.localeCompare(b.start));
+
   return (
     <NoticeContext.Provider value={notice}>
       <div className="admin-app">
@@ -185,6 +212,7 @@ export function Admin({ initial }: { initial: AdminData }) {
             {navigation.map((item) => (
               <button
                 key={item.id}
+                aria-current={tab === item.id ? "page" : undefined}
                 className={tab === item.id ? "active" : ""}
                 onClick={() => {
                   setTab(item.id);
@@ -306,10 +334,10 @@ export function Admin({ initial }: { initial: AdminData }) {
               </div>
               <button
                 className="button"
-                onClick={() => { setNotice(null); if (tab === "agenda") setBooking({}); else openRecord({}); }}
+                onClick={() => { setNotice(null); if (tab === "agenda" || tab === "calendar") setBooking({}); else openRecord({}); }}
                 disabled={busy || !data.connected}
               >
-                <Plus size={17} /> {tab === "agenda" ? "Registrar agendamiento" : "Registrar servicio"}
+                <Plus size={17} /> {tab === "agenda" || tab === "calendar" ? "Registrar agendamiento" : "Registrar servicio"}
               </button>
             </div>
             {(!data.connected || state.syncError || data.pending) && (
@@ -355,8 +383,147 @@ export function Admin({ initial }: { initial: AdminData }) {
                     icon={<Wallet size={21} />}
                   />
                 </div>
-                <AdminCalendar state={state} busy={busy || !data.connected} onOpen={a => setDetail(a.id)} onCreate={start => { setNotice(null); setBooking({ start }); }} />
+                <section className="admin-panel agenda-panel">
+                  <div className="section-title">
+                    <div>
+                      <h2>{status === "upcoming" ? "Citas por gestionar" : "Citas"}</h2>
+                    </div>
+                    <span className="tag neutral">
+                      {appointments.length} citas
+                    </span>
+                  </div>
+                  <div className="agenda-toolbar">
+                    <label className="search-field">
+                      <Search size={17} />
+                      <input
+                        aria-label="Buscar citas"
+                        placeholder="Nombre, teléfono o servicio"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </label>
+                    <label className="sr-only" htmlFor="filter-date">
+                      Filtrar por fecha
+                    </label>
+                    <input
+                      id="filter-date"
+                      type="date"
+                      value={filterDate}
+                      onChange={(e) => setFilterDate(e.target.value)}
+                    />
+                    <select
+                      aria-label="Estado de citas"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                    >
+                      <option value="upcoming">Confirmadas</option>
+                      <option value="all">Todas las citas</option>
+                      <option value="completed">Atendidas</option>
+                      <option value="cancelled">Canceladas</option>
+                    </select>
+                    {filterDate && (
+                      <button
+                        className="icon-button"
+                        aria-label="Quitar filtro de fecha"
+                        onClick={() => setFilterDate("")}
+                      >
+                        <X size={16} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="table-scroll agenda-list-scroll">
+                    <table className="agenda-table">
+                      <thead>
+                        <tr>
+                          <th>Hora y fecha</th>
+                          <th>Clienta</th>
+                          <th>Servicios</th>
+                          <th>Equipo</th>
+                          <th>Estado</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {appointments.map((a) => (
+                          <tr key={a.id}>
+                            <td>
+                              <strong className="appointment-time">
+                                {localTime(a.start)}
+                              </strong>
+                              <small>{localDate(a.start)}</small>
+                            </td>
+                            <td>
+                              <span className="customer-name">
+                                <span className="avatar small">
+                                  {a.name.slice(0, 1).toUpperCase()}
+                                </span>
+                                <span>
+                                  <strong>{a.name}</strong>
+                                  <small>{a.phone}</small>
+                                </span>
+                              </span>
+                            </td>
+                            <td>
+                              <strong>
+                                {a.lines
+                                  .map((l) => l.category)
+                                  .filter((v, i, list) => list.indexOf(v) === i)
+                                  .join(" + ")}
+                              </strong>
+                              <small>
+                                {duration(
+                                  a.lines.reduce(
+                                    (n, l) => n + l.durationMin,
+                                    0,
+                                  ),
+                                )}{" "}
+                                · {a.lines.length} {a.lines.length === 1 ? "servicio" : "servicios"}
+                              </small>
+                            </td>
+                            <td>
+                              {a.lines.every((l) => l.employeeId) ? (
+                                <span className="tag neutral">Asignado</span>
+                              ) : (
+                                <span className="tag warning">Por asignar</span>
+                              )}
+                            </td>
+                            <td>
+                              <Status status={a.status} />
+                              {a.conflicts.length > 0 && (
+                                <span className="conflict-label">
+                                  <AlertTriangle size={13} /> Revisar conflicto
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <button
+                                className="button secondary agenda-manage"
+                                aria-label={"Gestionar cita de " + a.name}
+                                onClick={() => {
+                                  setNotice(null);
+                                  setDetail(a.id);
+                                }}
+                              >
+                                Gestionar <ChevronRight size={16} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!appointments.length && (
+                    <Empty
+                      icon={<CalendarDays size={32} strokeWidth={1.3} />}
+                      title="No hay citas para mostrar"
+                      text="Comparte tu enlace de reservas. Las citas aparecerán aquí cuando tus clientas agenden."
+                    />
+                  )}
+                </section>
               </>
+            )}
+            {tab === "calendar" && (
+              <AdminCalendar state={state} busy={busy || !data.connected} onOpen={a => { setNotice(null); setDetail(a.id); }} onCreate={start => { setNotice(null); setBooking({ start }); }} />
             )}
             {tab === "records" && (
               <section className="admin-panel">

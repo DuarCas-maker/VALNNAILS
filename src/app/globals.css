@@ -2548,3 +2548,40 @@ html:has(dialog[open]) { overflow: hidden; }
 
 .calendar-event.has-conflict { border-top:2px solid var(--red); }
 .calendar-event .calendar-conflict { display:inline; width:auto; color:var(--red); }
+
+/* Appointment management stays readable independently from the calendar. */
+.agenda-panel .agenda-manage { min-height: 44px; white-space: nowrap; padding: 9px 12px; }
+.agenda-panel .agenda-toolbar input, .agenda-panel .agenda-toolbar select { min-height: 44px; font-size: 13px; }
+@media (max-width:1000px) {
+  .agenda-panel .agenda-toolbar input, .agenda-panel .agenda-toolbar select { font-size: 16px; }
+  .table-scroll.agenda-list-scroll { width: 100%; margin: 0; overflow: visible; }
+  .table-scroll.agenda-list-scroll::before { display: none; }
+  .agenda-list-scroll .agenda-table, .agenda-list-scroll tbody, .agenda-list-scroll td { display: block; width: 100%; min-width: 0; }
+  .agenda-list-scroll thead { display: none; }
+  .agenda-list-scroll tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px 10px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .agenda-list-scroll td { border: 0; padding: 0; overflow-wrap: anywhere; }
+  .agenda-list-scroll td strong { font-size: 14px; }
+  .agenda-list-scroll td small { font-size: 12px; }
+  .agenda-list-scroll td:nth-child(1) { grid-column: 1 / -1; grid-row: 2; }
+  .agenda-list-scroll td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+  .agenda-list-scroll td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
+  .agenda-list-scroll td:nth-child(4) { grid-column: 1; grid-row: 4; }
+  .agenda-list-scroll td:nth-child(5) { grid-column: 2; grid-row: 4; }
+  .agenda-list-scroll td:nth-child(6) { grid-column: 1 / -1; grid-row: 5; }
+  .agenda-list-scroll td:nth-child(1)::before, .agenda-list-scroll td:nth-child(3)::before, .agenda-list-scroll td:nth-child(4)::before, .agenda-list-scroll td:nth-child(5)::before { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  .agenda-list-scroll td:nth-child(1)::before { content: 'Fecha y hora'; }
+  .agenda-list-scroll td:nth-child(3)::before { content: 'Servicios'; }
+  .agenda-list-scroll td:nth-child(4)::before { content: 'Equipo'; }
+  .agenda-list-scroll td:nth-child(5)::before { content: 'Estado'; }
+  .agenda-list-scroll .agenda-manage { width: 100%; }
+  .agenda-list-scroll .customer-name > span:last-child { min-width: 0; }
+}
+
+@media (max-width:1000px) {
+  .agenda-panel .agenda-toolbar { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 10px; }
+  .agenda-panel .agenda-toolbar > .search-field, .agenda-panel .agenda-toolbar > input { grid-column: 1 / -1; width: 100%; max-width: none; }
+  .agenda-panel .agenda-toolbar > select { grid-column: 1; width: 100%; }
+  .agenda-panel .agenda-toolbar > select:last-child { grid-column: 1 / -1; }
+  .agenda-panel .agenda-toolbar > .icon-button { grid-column: 2; }
+  .agenda-list-scroll .tag { font-size: 11px; }
+}
