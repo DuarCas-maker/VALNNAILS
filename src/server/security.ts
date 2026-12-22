@@ -28,6 +28,11 @@ export async function readToken(token: string, audience: string) {
 }
 export async function adminSession() {
   try {
+    const passwordToken = (await cookies()).get("agenda_password")?.value;
+    if (passwordToken) {
+      const { passwordAuth } = await import("./password-auth");
+      return await passwordAuth.verify(passwordToken, runtime().adminEmail);
+    }
     const token = (await cookies()).get(SESSION_COOKIE)?.value;
     if (!token) return null;
     const payload = await readToken(token, "admin"),

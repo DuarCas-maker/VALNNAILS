@@ -7,6 +7,8 @@ import { resources } from "@/server/google";
 import { Brand } from "@/components/brand";
 import { Admin } from "@/components/admin";
 import { supabaseStatus } from "@/server/supabase";
+import { passwordConfigured } from "@/server/password-auth";
+import { PasswordLogin } from "@/components/password-login";
 export const dynamic = "force-dynamic";
 export default async function AdminPage({
   searchParams,
@@ -26,6 +28,7 @@ export default async function AdminPage({
           <Brand />
           <h1>Administración</h1>
           <p>Ingresa para gestionar tus citas y servicios.</p>
+          {!c.demo && await passwordConfigured() && <><PasswordLogin /><div className="login-divider">o continúa con</div></>}
           {query.error && (
             <p className="error-message" role="alert">
               No se completó el ingreso. Usa la cuenta autorizada y concede los

@@ -250,3 +250,56 @@ test("corrección de registro mantiene base histórica y anulación conserva aud
     await cleanup(f.dir);
   }
 });
+
+
+test("alta administrativa genera evento, ocupa cupo y reintento no duplica", async () => {
+  const f = await fixture();
+  try {
+    const input = f.input();
+    const command = { type: "appointment" as const, key: input.key, name: input.name, phone: input.phone, start: input.start, lines: input.services.map(serviceId => ({ serviceId, employeeId: null })), reason: "Alta manual sintética" };
+    const before = (await f.engine.view()).state;
+    const created = await f.engine.command(before.revision, command, "admin@example.invalid");
+    assert.equal(f.calendar.size, 1); assert.equal(created.appointments.length, 1);
+    const again = await f.engine.command(before.revision, command, "admin@example.invalid");
+    assert.equal(again.revision, created.revision); assert.equal(f.calendar.size, 1);
+    await assert.rejects(f.engine.book({ ...input, key: randomUUID() }), /cupo/);
+    await assert.rejects(f.engine.command(again.revision, { ...command, name: "Cambio con clave reutilizada" }, "admin@example.invalid"), /ya existe/);
+    const item = created.appointments[0];
+    const edited = await f.engine.command(created.revision, { ...command, id: item.id, name: "Nombre corregido", reason: "Corregir datos" }, "admin@example.invalid");
+    assert.equal(edited.appointments[0].googleEventId, item.googleEventId);
+    assert.equal(f.calendar.size, 1); assert.equal(f.calendar.get(item.id)!.name, "Nombre corregido");
+  } finally { await cleanup(f.dir); }
+});
+
+test("alta manual recupera fallo parcial con el mismo evento e identidad", async () => {
+  const f = await fixture();
+  try {
+    const input = f.input(), state = (await f.engine.view()).state;
+    const command = { type: "appointment" as const, key: input.key, name: input.name, phone: input.phone, start: input.start, lines: [{ serviceId: input.services[0], employeeId: null }], reason: "Alta de prueba" };
+    f.fail(); await assert.rejects(f.engine.command(state.revision, command, "admin@example.invalid"));
+    assert.equal(f.calendar.size, 1);
+    const next = await f.engine.command(state.revision, command, "admin@example.invalid");
+    assert.equal(next.appointments.length, 1); assert.equal(f.calendar.size, 1);
+  } finally { await cleanup(f.dir); }
+});
+
+test("asignación global es atómica ante conflicto de una sola línea", async () => {
+  const f = await fixture();
+  try {
+    const input = f.input(), state = (await f.engine.view()).state;
+    state.settings.capacity = 2;
+    // Update through the normal command path so the engine owns the same state.
+    await f.engine.command(state.revision, { type: "settings", settings: state.settings }, "admin@example.invalid");
+    let next = await f.engine.command(f.state().revision, { type: "employee", name: "Empleada A", active: true }, "admin@example.invalid");
+    const employeeId = next.employees[0].id;
+    const command = { type: "appointment" as const, key: randomUUID(), name: input.name, phone: input.phone, start: input.start, lines: [{ serviceId: "semi-manos", employeeId: null }, { serviceId: "tradicional-manos", employeeId: null }], reason: "Alta de prueba" };
+    next = await f.engine.command(next.revision, command, "admin@example.invalid"); const target = next.appointments[0];
+    const parallel = { ...command, key: randomUUID(), start: target.start, lines: [{ serviceId: "tradicional-manos", employeeId }] };
+    next = await f.engine.command(next.revision, parallel, "admin@example.invalid"); const before = structuredClone(next);
+    await assert.rejects(f.engine.command(next.revision, { type: "assign-all", appointmentId: target.id, employeeId }, "admin@example.invalid"), /otro servicio/);
+    assert.deepEqual(f.state(), before);
+    next = await f.engine.command(next.revision, { type: "assign-all", appointmentId: next.appointments[1].id, employeeId: null }, "admin@example.invalid");
+    next = await f.engine.command(next.revision, { type: "assign-all", appointmentId: target.id, employeeId }, "admin@example.invalid");
+    assert(next.appointments[0].lines.every(l => l.employeeId === employeeId));
+  } finally { await cleanup(f.dir); }
+});

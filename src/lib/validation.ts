@@ -115,6 +115,14 @@ export const recordSchema = z
   })
   .strict();
 const commands = [
+  z.object({
+    type: z.literal("appointment"), id: z.string().optional(), key: z.uuid(),
+    name: z.string().trim().min(2).max(100), phone,
+    start: z.iso.datetime({ offset: true }),
+    lines: z.array(z.object({ serviceId: z.string().min(1).max(80), employeeId: z.string().nullable() }).strict()).min(1).max(17),
+    reason: z.string().trim().min(3).max(300),
+  }).strict(),
+  z.object({ type: z.literal("assign-all"), appointmentId: z.string(), employeeId: z.string().nullable() }).strict(),
   z.object({ type: z.literal("settings"), settings: settingsSchema }).strict(),
   z
     .object({
@@ -122,6 +130,7 @@ const commands = [
       id: z.string().optional(),
       name: z.string().trim().min(2).max(80),
       active: z.boolean(),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     })
     .strict(),
   z

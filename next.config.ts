@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
+  // Isolated local demo output avoids interrupting an existing development server.
+  distDir: process.env.NODE_ENV !== "production" && process.env.VALNNAILS_QA === "true" ? ".data/qa-next-build" : ".next",
   output: "standalone",
   serverExternalPackages: ["google-auth-library"],
   poweredByHeader: false,

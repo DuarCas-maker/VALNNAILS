@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DateTime } from "luxon";
@@ -15,7 +15,6 @@ import {
   History,
   RefreshCw,
   Plus,
-  Search,
   ChevronRight,
   Copy,
   Check,
@@ -28,17 +27,19 @@ import {
 import type { AdminData, Appointment, ServiceRecord, Audit } from "@/lib/model";
 import { ZONE } from "@/lib/model";
 import type { AdminCommand } from "@/lib/validation";
-import { duration, localDate, localTime, money } from "@/lib/format";
+import { localDate, localTime, money } from "@/lib/format";
 import { recordTotals, verifiedDeposits } from "@/lib/finance";
 import { businessName } from "@/lib/branding";
 import { Brand } from "./brand";
 import { Dialog } from "./dialog";
 import { NoticeContext } from "./notice-context";
 import { RecordDialog } from "./admin-record";
+import { AdminCalendar } from "./admin-calendar";
+import { AppointmentForm } from "./admin-appointment";
 import { Availability, Catalog, Team } from "./admin-settings";
 import type { SaveCommand } from "./admin-types";
 const navigation = [
-  { id: "agenda", label: "Agenda", icon: CalendarDays },
+  { id: "agenda", label: "Agendamiento", icon: CalendarDays },
   { id: "records", label: "Servicios realizados", icon: ClipboardList },
   { id: "payments", label: "Abonos", icon: Wallet },
   { id: "team", label: "Equipo", icon: Users },
@@ -53,8 +54,15 @@ type Action = {
   id: string;
   start?: string;
 };
+const mobileQuery = "(max-width: 760px)";
+function subscribeMobile(change: () => void) {
+  const media = window.matchMedia(mobileQuery); media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
 export function Admin({ initial }: { initial: AdminData }) {
   const router = useRouter();
+  const mobile = useSyncExternalStore(subscribeMobile, () => window.matchMedia(mobileQuery).matches, () => false);
+  const sidebar = useRef<HTMLElement>(null);
   const [data, setData] = useState(initial),
     [tab, setTab] = useState("agenda"),
     [busy, setBusy] = useState(false),
@@ -62,14 +70,19 @@ export function Admin({ initial }: { initial: AdminData }) {
       message: string;
       kind: "success" | "error";
     } | null>(null),
-    [search, setSearch] = useState(""),
-    [filterDate, setFilterDate] = useState(""),
-    [status, setStatus] = useState("upcoming"),
+
+    [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
     [detail, setDetail] = useState<string | null>(null),
     [record, setRecord] = useState<RecordTarget | null>(null),
     [action, setAction] = useState<Action | null>(null),
     [auditItem, setAuditItem] = useState<Audit | null>(null),
     [menu, setMenu] = useState(false);
+  useEffect(() => {
+    if (!menu || !mobile) return;
+    const previous = document.activeElement as HTMLElement | null;
+    sidebar.current?.querySelector<HTMLButtonElement>(".mobile-close")?.focus();
+    return () => previous?.focus();
+  }, [menu, mobile]);
   const state = data.state,
     today = DateTime.now().setZone(ZONE).toISODate(),
     selected = state.appointments.find((a) => a.id === detail);
@@ -147,30 +160,19 @@ export function Admin({ initial }: { initial: AdminData }) {
       .flatMap((a) => a.lines)
       .filter((l) => !l.employeeId).length,
     pending = state.payments.filter((p) => p.status === "pending");
-  const appointments = state.appointments
-    .filter(
-      (a) =>
-        (status === "all" ||
-          (status === "upcoming" && a.status === "confirmed") ||
-          a.status === status) &&
-        (!filterDate ||
-          DateTime.fromISO(a.start).setZone(ZONE).toISODate() === filterDate) &&
-        (!search ||
-          (
-            a.name +
-            " " +
-            a.phone +
-            " " +
-            a.lines.map((l) => l.category + " " + l.name).join(" ")
-          )
-            .toLowerCase()
-            .includes(search.toLowerCase())),
-    )
-    .sort((a, b) => a.start.localeCompare(b.start));
   return (
     <NoticeContext.Provider value={notice}>
       <div className="admin-app">
-        <aside className={"admin-sidebar" + (menu ? " mobile-open" : "")}>
+        {menu && mobile && <button type="button" className="admin-menu-backdrop" aria-hidden="true" tabIndex={-1} onClick={() => setMenu(false)} />}
+        <aside ref={sidebar} inert={mobile && !menu} className={"admin-sidebar" + (menu ? " mobile-open" : "")} onKeyDown={e => {
+          if (!mobile || !menu) return;
+          if (e.key === "Escape") { setMenu(false); return; }
+          if (e.key !== "Tab") return;
+          const targets = Array.from(sidebar.current!.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'));
+          const first = targets[0], last = targets[targets.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+        }}>
           <Brand name={state.settings.name} small />
           <button
             className="icon-button mobile-close"
@@ -245,7 +247,7 @@ export function Admin({ initial }: { initial: AdminData }) {
             </form>
           </div>
         </aside>
-        <div className="admin-workspace">
+        <div className="admin-workspace" inert={menu && mobile}>
           {data.demo && (
             <div className="demo-banner">
               Demostración local · Agenda y archivos de prueba, sin conexión a
@@ -298,16 +300,16 @@ export function Admin({ initial }: { initial: AdminData }) {
                 </span>
                 <h1>
                   {tab === "agenda"
-                    ? "Agenda"
+                    ? "Agendamiento"
                     : navigation.find((n) => n.id === tab)?.label}
                 </h1>
               </div>
               <button
                 className="button"
-                onClick={() => openRecord({})}
+                onClick={() => { setNotice(null); if (tab === "agenda") setBooking({}); else openRecord({}); }}
                 disabled={busy || !data.connected}
               >
-                <Plus size={17} /> Registrar servicio
+                <Plus size={17} /> {tab === "agenda" ? "Registrar agendamiento" : "Registrar servicio"}
               </button>
             </div>
             {(!data.connected || state.syncError || data.pending) && (
@@ -353,150 +355,14 @@ export function Admin({ initial }: { initial: AdminData }) {
                     icon={<Wallet size={21} />}
                   />
                 </div>
-                <section className="admin-panel agenda-panel">
-                  <div className="section-title">
-                    <div>
-                      <h2>Citas</h2>
-                    </div>
-                    <span className="tag neutral">
-                      {appointments.length} citas
-                    </span>
-                  </div>
-                  <div className="agenda-toolbar">
-                    <label className="search-field">
-                      <Search size={17} />
-                      <input
-                        aria-label="Buscar citas"
-                        placeholder="Buscar por nombre, teléfono o servicio"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </label>
-                    <label className="sr-only" htmlFor="filter-date">
-                      Filtrar por fecha
-                    </label>
-                    <input
-                      id="filter-date"
-                      type="date"
-                      value={filterDate}
-                      onChange={(e) => setFilterDate(e.target.value)}
-                    />
-                    <select
-                      aria-label="Estado de citas"
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value)}
-                    >
-                      <option value="upcoming">Confirmadas</option>
-                      <option value="all">Todas las citas</option>
-                      <option value="completed">Atendidas</option>
-                      <option value="cancelled">Canceladas</option>
-                    </select>
-                    {filterDate && (
-                      <button
-                        className="icon-button"
-                        aria-label="Quitar filtro de fecha"
-                        onClick={() => setFilterDate("")}
-                      >
-                        <X size={16} />
-                      </button>
-                    )}
-                  </div>
-                  <div className="table-scroll">
-                    <table className="agenda-table">
-                      <thead>
-                        <tr>
-                          <th>Hora y fecha</th>
-                          <th>Clienta</th>
-                          <th>Servicios</th>
-                          <th>Equipo</th>
-                          <th>Estado</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {appointments.map((a) => (
-                          <tr key={a.id}>
-                            <td>
-                              <strong className="appointment-time">
-                                {localTime(a.start)}
-                              </strong>
-                              <small>{localDate(a.start)}</small>
-                            </td>
-                            <td>
-                              <span className="customer-name">
-                                <span className="avatar small">
-                                  {a.name.slice(0, 1).toUpperCase()}
-                                </span>
-                                <span>
-                                  <strong>{a.name}</strong>
-                                  <small>{a.phone}</small>
-                                </span>
-                              </span>
-                            </td>
-                            <td>
-                              <strong>
-                                {a.lines
-                                  .map((l) => l.category)
-                                  .filter((v, i, list) => list.indexOf(v) === i)
-                                  .join(" + ")}
-                              </strong>
-                              <small>
-                                {duration(
-                                  a.lines.reduce(
-                                    (n, l) => n + l.durationMin,
-                                    0,
-                                  ),
-                                )}{" "}
-                                · {a.lines.length} servicios
-                              </small>
-                            </td>
-                            <td>
-                              {a.lines.every((l) => l.employeeId) ? (
-                                <span className="tag neutral">Asignado</span>
-                              ) : (
-                                <span className="tag warning">Por asignar</span>
-                              )}
-                            </td>
-                            <td>
-                              <Status status={a.status} />
-                              {a.conflicts.length > 0 && (
-                                <span className="conflict-label">
-                                  <AlertTriangle size={13} /> Revisar conflicto
-                                </span>
-                              )}
-                            </td>
-                            <td>
-                              <button
-                                className="icon-button"
-                                aria-label={"Ver cita de " + a.name}
-                                onClick={() => {
-                                  setNotice(null);
-                                  setDetail(a.id);
-                                }}
-                              >
-                                <ChevronRight size={19} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {!appointments.length && (
-                    <Empty
-                      icon={<CalendarDays size={32} strokeWidth={1.3} />}
-                      title="No hay citas para mostrar"
-                      text="Comparte tu enlace de reservas. Las citas aparecerán aquí cuando tus clientas agenden."
-                    />
-                  )}
-                </section>
+                <AdminCalendar state={state} busy={busy || !data.connected} onOpen={a => setDetail(a.id)} onCreate={start => { setNotice(null); setBooking({ start }); }} />
               </>
             )}
             {tab === "records" && (
               <section className="admin-panel">
                 <div className="section-title">
                   <div>
-                    <h2>Servicios realizados</h2>
+                    <h2>Registros</h2>
                     <p>Base + extra = total a cobrar.</p>
                   </div>
                   <span className="tag neutral">
@@ -831,6 +697,7 @@ export function Admin({ initial }: { initial: AdminData }) {
             </button>
           </div>
         )}
+        {booking && <AppointmentForm state={state} appointment={booking.appointment} start={booking.start} busy={busy} onSave={save} onClose={() => setBooking(null)} />}
         {selected && (
           <AppointmentDialog
             appointment={selected}
@@ -838,6 +705,7 @@ export function Admin({ initial }: { initial: AdminData }) {
             busy={busy}
             save={save}
             onClose={() => setDetail(null)}
+            onEdit={() => { setNotice(null); setDetail(null); setBooking({ appointment: selected }); }}
             onRecord={() => openRecord({ appointment: selected })}
             onAction={(kind) => {
               setNotice(null);
@@ -951,6 +819,7 @@ function AppointmentDialog({
   save,
   onClose,
   onRecord,
+  onEdit,
   onAction,
 }: {
   appointment: Appointment;
@@ -959,10 +828,11 @@ function AppointmentDialog({
   save: SaveCommand;
   onClose: () => void;
   onRecord: () => void;
+  onEdit: () => void;
   onAction: (kind: "cancel" | "reschedule") => void;
 }) {
   return (
-    <Dialog title="Detalle de la cita" onClose={onClose} wide>
+    <Dialog title="Detalle de la cita" onClose={onClose} wide preventClose={busy}>
       <div className="appointment-detail-heading">
         <span className="avatar">{a.name.slice(0, 1).toUpperCase()}</span>
         <div>
@@ -990,7 +860,8 @@ function AppointmentDialog({
           <span>{a.conflicts.join(" · ")}</span>
         </div>
       )}
-      <div className="table-scroll">
+      {a.status === "confirmed" && <label className="field">Asignar toda la cita<select disabled={busy} value="choose" onChange={e => void save({ type: "assign-all", appointmentId: a.id, employeeId: e.target.value || null })}><option value="choose" disabled>Selecciona una empleada para todos los servicios…</option><option value="">Sin asignar en todos los servicios</option>{data.state.employees.filter(e => e.active).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>}
+      <div className="table-scroll appointment-detail-table">
         <table>
           <thead>
             <tr>
@@ -1056,6 +927,7 @@ function AppointmentDialog({
         <strong>{money(verifiedDeposits(data.state, a.id))}</strong>
       </p>
       <div className="modal-actions wrap">
+        <button className="button secondary" disabled={busy || a.status !== "confirmed"} onClick={onEdit}>Editar agendamiento</button>
         <button
           className="text-button danger-text"
           disabled={busy || a.status !== "confirmed"}
@@ -1075,7 +947,7 @@ function AppointmentDialog({
           disabled={busy || a.status !== "confirmed"}
           onClick={onRecord}
         >
-          <ClipboardList size={16} /> Registrar atención
+          <ClipboardList size={16} /> Registrar servicio
         </button>
       </div>
     </Dialog>

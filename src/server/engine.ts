@@ -3,6 +3,7 @@ import lockfile from "proper-lockfile";
 import { DateTime } from "luxon";
 import { randomUUID } from "node:crypto";
 import { initialState } from "@/lib/catalog";
+import { prepareAppointment, sameAppointment } from "@/lib/admin-appointment";
 import {
   employeeConflicts,
   refreshConflicts,
@@ -379,6 +380,13 @@ export class Engine {
       await this.ensureReady();
       await this.recover();
       await this.syncLocked();
+      if (command.type === "appointment" && !command.id) {
+        const existing = this.state.appointments.find(a => a.key === command.key);
+        if (existing) {
+          if (!sameAppointment(existing, command)) throw new AppError("KEY_REUSED", "Este agendamiento ya existe con otros datos. Revisa la agenda.", 409);
+          return structuredClone(this.state);
+        }
+      }
       if (expectedRevision !== this.state.revision)
         throw new AppError(
           "VERSION_CONFLICT",
@@ -399,6 +407,27 @@ export class Engine {
           throw new AppError("EMPLOYEE", "Selecciona un empleado activo.");
       };
       switch (command.type) {
+        case "appointment": {
+          const old = command.id ? appointment(command.id) : null;
+          const item = prepareAppointment(next, command, randomUUID());
+          audit(next, "cita", item.id, command.reason, old, item, actor);
+          if (old) next.appointments[next.appointments.indexOf(old)] = item;
+          else next.appointments.push(item);
+          effects.push({ kind: "event", appointment: item });
+          break;
+        }
+        case "assign-all": {
+          const item = appointment(command.appointmentId);
+          if (item.status !== "confirmed") throw new AppError("STATUS", "Solo se pueden asignar citas confirmadas.");
+          employee(command.employeeId);
+          if (item.lines.some(l => employeeConflicts(next, item, l.id, command.employeeId)))
+            throw new AppError("EMPLOYEE_BUSY", "La empleada tiene otro servicio durante esta cita.", 409);
+          const before = structuredClone(item);
+          item.lines.forEach(l => { l.employeeId = command.employeeId; });
+          item.updatedAt = at;
+          audit(next, "asignacion", item.id, "Asignación de toda la cita", before, item, actor);
+          break;
+        }
         case "settings":
           audit(
             next,
@@ -439,6 +468,7 @@ export class Engine {
             id: old?.id || randomUUID(),
             name: command.name,
             active: command.active,
+            ...(command.color || old?.color ? { color: command.color || old?.color } : {}),
           };
           audit(
             next,

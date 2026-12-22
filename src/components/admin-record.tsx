@@ -25,6 +25,7 @@ export function RecordDialog({
   busy: boolean;
 }) {
   const [active, setActive] = useState<RecordBlock>(1);
+  const [serviceIndex, setServiceIndex] = useState(0), [adding, setAdding] = useState(false);
   const [issue, setIssue] = useState<RecordFormIssue | null>(null);
   const form = useRef<HTMLFormElement>(null), saving = useRef(false), issueId = useId();
   const [name, setName] = useState(existing?.name || appointment?.name || ""),
@@ -54,10 +55,9 @@ export function RecordDialog({
   const servicesReady = !validateRecordBlock(2, draft);
 
   useEffect(() => {
-    form.current?.querySelector<HTMLElement>(
-      '[data-record-panel="' + active + '"] input, [data-record-panel="' + active + '"] select',
-    )?.focus();
-  }, [active]);
+    const panel = form.current?.querySelector('[data-record-panel="' + active + '"]');
+    (panel?.querySelector<HTMLElement>('.record-service-card:not([inert]) select') || panel?.querySelector<HTMLElement>('input, select'))?.focus();
+  }, [active, serviceIndex]);
   useEffect(() => {
     if (issue) {
       const control = form.current?.elements.namedItem(issue.field);
@@ -74,6 +74,9 @@ export function RecordDialog({
   }
   function showIssue(error: RecordFormIssue) {
     setActive(error.section);
+    const index = /^line-(\d+)-/.exec(error.field);
+    if (index) { setServiceIndex(Number(index[1])); setAdding(false); }
+    if (error.field === "servicePicker") setAdding(true);
     setIssue({ ...error });
   }
   function open(section: RecordBlock) {
@@ -96,6 +99,8 @@ export function RecordDialog({
       : lines.filter((l) =>
           state.services.find((s) => s.id === l.serviceId)?.category !== service.category,
         );
+    setServiceIndex(keep.length);
+    setAdding(false);
     setLines([...keep, {
       serviceId: id, employeeId: null, extraCOP: 0, baseCOP: service.baseCOP,
     }]);
@@ -147,7 +152,8 @@ export function RecordDialog({
       preventClose={busy}
       wide
     >
-      <form ref={form} onSubmit={submit} noValidate className="record-form" aria-busy={busy}>
+      <form ref={form} onSubmit={submit} noValidate className="record-form record-wizard" aria-busy={busy}>
+        <aside className="record-live-summary" aria-label="Resumen del registro"><span className="eyebrow">TU REGISTRO</span><h3>{name || "Nueva cliente"}</h3><p>{date.split("-").reverse().join("/")}</p>{!lines.length && <p>Aún no has añadido servicios.</p>}<ol>{lines.map((line, i) => { const service = state.services.find(s => s.id === line.serviceId); return <li key={line.serviceId}><button type="button" disabled={busy} aria-current={active === 2 && i === serviceIndex ? "step" : undefined} onClick={() => { open(2); setServiceIndex(i); setAdding(false); }}><span>{i + 1}. {service?.category}<small>{service?.name !== service?.category && service?.name}</small></span><strong>{money(line.baseCOP + line.extraCOP)}</strong></button></li>; })}</ol><dl><div><dt>Total</dt><dd>{money(total)}</dd></div><div><dt>Abonos</dt><dd>{money(deposit)}</dd></div><div><dt>Saldo</dt><dd>{money(balance)}</dd></div></dl></aside>
         <fieldset className="record-form-fields" disabled={busy}>
           <legend className="sr-only">Datos del registro</legend>
           <RecordSection
@@ -198,7 +204,7 @@ export function RecordDialog({
               ? lines.length + (lines.length === 1 ? " servicio · " : " servicios · ") + categories.join(", ")
               : "Selecciona los servicios y sus extras"}
           >
-            <label className="field record-add-service">
+            {(!lines.length || adding) && <label className="field record-add-service">
               Añadir servicio
               <select
                 name="servicePicker" value="" onChange={(e) => add(e.target.value)}
@@ -218,18 +224,19 @@ export function RecordDialog({
                   );
                 })}
               </select>
-            </label>
+            </label>}
             {!lines.length && (
               <p className="record-empty">Añade un servicio para indicar quién lo realizó y su valor extra.</p>
             )}
-            <div className="record-service-cards">
+            {lines.length > 0 && <div className="record-card-progress" aria-live="polite">Servicio {serviceIndex + 1} de {lines.length}</div>}
+            <div className="record-carousel-window"><div className="record-carousel-track" style={{ transform: `translateX(-${serviceIndex * 100}%)` }}>
               {lines.map((line, index) => {
                 const service = state.services.find((s) => s.id === line.serviceId);
                 const label = service
                   ? service.category + (service.category === service.name ? "" : " · " + service.name)
                   : "Servicio";
                 return (
-                  <article className="record-service-card" key={line.serviceId}>
+                  <article className="record-service-card" key={line.serviceId} inert={index !== serviceIndex} aria-hidden={index !== serviceIndex}>
                     <div className="record-service-card-heading">
                       <div>
                         <h4>{service?.category || "Servicio"}</h4>
@@ -237,7 +244,7 @@ export function RecordDialog({
                       </div>
                       <button
                         className="icon-button" type="button" aria-label={"Quitar " + label}
-                        onClick={() => { setLines(lines.filter((_, i) => i !== index)); setIssue(null); }}
+                        onClick={() => { setLines(lines.filter((_, i) => i !== index)); setServiceIndex(Math.max(0, Math.min(index, lines.length - 2))); setIssue(null); }}
                       >
                         <Trash2 size={16} />
                       </button>
@@ -278,7 +285,8 @@ export function RecordDialog({
                   </article>
                 );
               })}
-            </div>
+            </div></div>
+            {lines.length > 0 && <div className="record-card-navigation"><button type="button" className="button secondary" disabled={serviceIndex === 0} onClick={() => { setServiceIndex(serviceIndex - 1); setIssue(null); }}><ArrowLeft size={16} /> Anterior</button>{serviceIndex < lines.length - 1 ? <button type="button" className="button" onClick={() => { const error = validateRecordBlock(2, draft); if (error && error.field.startsWith("line-" + serviceIndex + "-")) { showIssue(error); return; } setServiceIndex(serviceIndex + 1); setIssue(null); }}>Siguiente <ArrowRight size={16} /></button> : <button type="button" className="button secondary" onClick={() => { setAdding(true); setIssue(null); requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[name="servicePicker"]')?.focus()); }}><Plus size={16} /> Añadir otro servicio</button>}</div>}
             {blockError(2)}
             {lines.length > 0 && (
               <p className="record-section-total">Total a cobrar <strong>{money(total)}</strong></p>
@@ -287,7 +295,7 @@ export function RecordDialog({
               <button type="button" className="text-button" onClick={() => open(1)}>
                 <ArrowLeft size={15} /> Clienta
               </button>
-              <button type="button" className="button" onClick={() => open(3)}>
+              <button type="button" className="button" onClick={() => open(3)} disabled={lines.length > 0 && serviceIndex < lines.length - 1}>
                 Revisar cobro <ArrowRight size={16} />
               </button>
             </div>

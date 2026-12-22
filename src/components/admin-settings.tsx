@@ -4,6 +4,7 @@ import { Plus, Trash2, Save } from "lucide-react";
 import type { Settings, DataState } from "@/lib/model";
 import type { SaveCommand } from "./admin-types";
 import { duration, money } from "@/lib/format";
+import { employeeColor } from "@/lib/employee-color";
 const weekdays = [
   "Lunes",
   "Martes",
@@ -393,6 +394,10 @@ export function Team({
               {employee.active ? "Desactivar" : "Activar"}
             </button>
             <span className="sr-only">{index + 1}</span>
+            <form className="team-color" onSubmit={e => { e.preventDefault(); const color = String(new FormData(e.currentTarget).get("color")); void onSave({ type: "employee", ...employee, color }); }}>
+              <label>Color de {employee.name}<input name="color" type="color" aria-label={"Color de " + employee.name} defaultValue={employeeColor(employee, index)} key={employee.color || "default"} disabled={busy} /></label>
+              <button className="text-button" disabled={busy}>Guardar color</button>
+            </form>
           </div>
         ))}
       </div>

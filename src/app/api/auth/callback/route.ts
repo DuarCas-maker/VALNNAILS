@@ -42,6 +42,7 @@ export async function GET(request: Request) {
     if (!hasRequiredGoogleScopes(tokens.scope || "", c.storageProvider))
       throw new Error("MISSING_SCOPE");
     await storeCredentials(tokens);
+    response.cookies.set("agenda_password", "", { ...cookieOptions(), maxAge: 0 });
     response.cookies.set(
       SESSION_COOKIE,
       await signToken({ email: c.adminEmail }, "admin"),

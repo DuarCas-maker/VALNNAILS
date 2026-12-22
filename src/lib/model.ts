@@ -21,6 +21,7 @@ export interface Employee {
   id: string;
   name: string;
   active: boolean;
+  color?: string;
 }
 export interface TimeRange {
   start: string;

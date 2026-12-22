@@ -4,7 +4,7 @@ export type Cell = string | number | boolean;
 export type Table = { title: string; rows: Cell[][] };
 const columns = {
   Catalogo: ["id", "category", "name", "baseCOP", "durationMin", "active"],
-  Empleados: ["id", "name", "active"],
+  Empleados: ["id", "name", "active", "color"],
   Citas: [
     "id",
     "key",
@@ -172,6 +172,7 @@ export function decodeTables(tables: Table[]): DataState {
   ) as unknown as DataState["settings"]["blocks"];
   state.services = get("Catalogo") as unknown as DataState["services"];
   state.employees = get("Empleados") as unknown as DataState["employees"];
+  state.employees.forEach(e => { if (!e.color) delete e.color; });
   state.busy = get("BloqueosGoogle") as unknown as DataState["busy"];
   const lines = get("ServiciosCita"),
     recordLines = get("ServiciosRegistro");

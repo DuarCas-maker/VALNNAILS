@@ -7,6 +7,7 @@ export async function POST(request: Request) {
     checkOrigin(request);
     const response = NextResponse.redirect(runtime().appUrl + "/admin", 303);
     response.cookies.set(SESSION_COOKIE, "", { ...cookieOptions(), maxAge: 0 });
+    response.cookies.set("agenda_password", "", { ...cookieOptions(), maxAge: 0 });
     return response;
   } catch (error) {
     return failure(error);
