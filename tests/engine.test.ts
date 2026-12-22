@@ -160,7 +160,7 @@ test("movimientos conflictivos desde Google se importan; eliminaciones cancelan 
     ]);
     await f.engine.sync();
     assert.equal(f.state().appointments[0].start, start);
-    assert(f.state().appointments[0].conflicts.length >= 2);
+    assert.deepEqual(f.state().appointments[0].conflicts, ["Duración menor a los servicios reservados"]);
     f.events([{ id: a.googleEventId, status: "cancelled" }]);
     await f.engine.sync();
     assert.equal(f.state().appointments[0].status, "cancelled");
@@ -301,5 +301,65 @@ test("asignación global es atómica ante conflicto de una sola línea", async (
     next = await f.engine.command(next.revision, { type: "assign-all", appointmentId: next.appointments[1].id, employeeId: null }, "admin@example.invalid");
     next = await f.engine.command(next.revision, { type: "assign-all", appointmentId: target.id, employeeId }, "admin@example.invalid");
     assert(next.appointments[0].lines.every(l => l.employeeId === employeeId));
+  } finally { await cleanup(f.dir); }
+});
+
+test("último inicio público y excepción nocturna conservan cupos, eventos e identidad al mover", async () => {
+  const f = await fixture();
+  try {
+    const actor = "admin@example.invalid";
+    let next = (await f.engine.view()).state;
+    next.settings.capacity = 2;
+    next.settings.weekly.forEach(d => { d.intervals = d.day === 7 ? [] : [{ start: "09:00", end: "19:00" }]; });
+    next = await f.engine.command(next.revision, { type: "settings", settings: next.settings }, actor);
+    let day = DateTime.now().setZone("America/Bogota").startOf("day").plus({ days: 2 });
+    if (day.weekday === 7) day = day.plus({ days: 1 });
+    const input = { ...f.input(), start: day.set({ hour: 19 }).toISO()!, services: ["polygel-montura", "semi-manos", "rubber", "depilacion-piernas"] };
+    const booked = await f.engine.book(input);
+    assert.equal(DateTime.fromISO(booked.end).setZone("America/Bogota").toISODate(), day.plus({ days: 1 }).toISODate());
+    assert.equal(DateTime.fromISO(booked.end).setZone("America/Bogota").toFormat("HH:mm"), "01:00");
+    assert.equal(f.calendar.get(booked.id)!.googleEventId, booked.googleEventId);
+    next = (await f.engine.view()).state;
+    assert.deepEqual(next.appointments[0].conflicts, []);
+    const manual = { type: "appointment" as const, key: randomUUID(), name: "Cliente sintética", phone: "+9991234567", start: day.plus({ days: 1 }).set({ hour: 0, minute: 10 }).toISO()!, lines: [{ serviceId: "tradicional-manos", employeeId: null }], reason: "Excepción nocturna" };
+    next = await f.engine.command(next.revision, manual, actor);
+    assert.equal(f.calendar.size, 2);
+    await assert.rejects(f.engine.book({ ...input, key: randomUUID() }), /cupo/);
+    assert.equal(f.state().appointments.length, 2);
+    const sunday = day.startOf("week").plus({ weeks: 1, days: 6, hours: 23, minutes: 10 });
+    next = await f.engine.command(f.state().revision, { type: "reschedule", id: booked.id, start: sunday.toISO()!, reason: "Excepción dominical" }, actor);
+    const moved = next.appointments.find(a => a.id === booked.id)!;
+    assert.equal(moved.googleEventId, booked.googleEventId);
+    assert.equal(f.calendar.get(booked.id)!.start, sunday.toISO());
+    assert.equal(f.calendar.size, 2);
+    assert.deepEqual((await f.engine.view()).state.appointments.find(a => a.id === moved.id)!.conflicts, []);
+    const before = structuredClone(f.state());
+    for (const start of [DateTime.now().minus({ days: 1 }).toISO()!, sunday.set({ second: 1 }).toISO()!])
+      await assert.rejects(f.engine.command(before.revision, { type: "reschedule", id: moved.id, start, reason: "Movimiento inválido" }, actor));
+    assert.deepEqual(f.state(), before);
+    assert.equal(f.calendar.get(booked.id)!.start, sunday.toISO());
+    await assert.rejects(f.engine.book({ ...f.input(), start: sunday.toISO()! }), /periodo|horario|inicio/);
+  } finally { await cleanup(f.dir); }
+});
+
+test("mover fuera de horario respeta cruces de empleadas y bloqueos sin cambiar evento", async () => {
+  const f = await fixture();
+  try {
+    const actor = "admin@example.invalid";
+    let next = (await f.engine.view()).state;
+    next.settings.capacity = 2;
+    const day = DateTime.now().setZone("America/Bogota").startOf("day").plus({ days: 2 });
+    next.settings.blocks.push({ id: "night-block", date: day.toISODate()!, start: "23:00", end: "23:30", label: "Bloqueo" });
+    next = await f.engine.command(next.revision, { type: "settings", settings: next.settings }, actor);
+    const command = { type: "appointment" as const, key: randomUUID(), name: "Cliente sintética", phone: "+9991234567", start: day.set({ hour: 19, minute: 10 }).toISO()!, lines: [{ serviceId: "tradicional-manos", employeeId: next.employees[0].id }], reason: "Prueba de movimiento" };
+    next = await f.engine.command(next.revision, command, actor);
+    const item = next.appointments[0];
+    const parallel = { ...command, key: randomUUID(), start: day.set({ hour: 21, minute: 45 }).toISO()! };
+    next = await f.engine.command(next.revision, parallel, actor);
+    const before = structuredClone(next);
+    await assert.rejects(f.engine.command(next.revision, { type: "reschedule", id: item.id, start: parallel.start, reason: "Cruce de empleada" }, actor), /empleado/);
+    await assert.rejects(f.engine.command(next.revision, { type: "reschedule", id: item.id, start: day.set({ hour: 23, minute: 10 }).toISO()!, reason: "Cruce de bloqueo" }, actor), /bloqueo/);
+    assert.deepEqual(f.state(), before);
+    assert.equal(f.calendar.get(item.id)!.start, item.start);
   } finally { await cleanup(f.dir); }
 });

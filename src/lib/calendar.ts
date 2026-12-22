@@ -20,7 +20,7 @@ export function suggestedAppointmentStart(
           Math.max(open, offset ? 0 : local.hour * 60 + local.minute + 1) /
             settings.stepMin,
         ) * settings.stepMin;
-      if (minute + settings.bufferMin < close)
+      if (minute <= close)
         return day.plus({ minutes: minute });
     }
   }

@@ -12,3 +12,14 @@ test("calendario conserva alertas de conflicto y etiqueta de empleada junto al c
   const html = renderToStaticMarkup(createElement(AdminCalendar, { state, busy: false, onOpen: () => {}, onCreate: () => {} }));
   assert.match(html, /aria-label="Revisar conflicto"/); assert.match(html, /Cliente sintética/); assert.match(html, /Profesional 1/);
 });
+
+test("calendario compacto incluye las 19 y permite domingo futuro con opción de 24 horas", () => {
+  const state = initialState(true);
+  state.settings.weekly.forEach(d => { d.intervals = d.day === 7 ? [] : [{ start: "09:00", end: "19:00" }]; });
+  const html = renderToStaticMarkup(createElement(AdminCalendar, { state, busy: false, onOpen: () => {}, onCreate: () => {} }));
+  assert.match(html, /Mostrar 24 horas/);
+  const sunday = DateTime.now().setZone(ZONE).startOf("week").plus({ days: 6 }).setLocale("es");
+  const slot = html.match(new RegExp(`<button[^>]*aria-label="Registrar agendamiento ${sunday.toFormat("dd LLL")} 19:00"[^>]*>`))?.[0];
+  assert(slot);
+  if (sunday.set({ hour: 19 }).toMillis() > Date.now()) assert(!slot.includes("disabled"));
+});

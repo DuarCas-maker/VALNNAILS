@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
-import { AppError, ZONE, type Appointment, type DataState } from "./model";
+import { AppError, type Appointment, type DataState } from "./model";
+import { validateAdminAppointmentStart } from "./appointment-time";
 import {
   employeeConflicts,
   selectServices,
@@ -58,23 +59,8 @@ export function prepareAppointment(
       );
     return { ...(retained || snapshot([service])[0]), employeeId };
   });
-  const start = DateTime.fromISO(input.start).setZone(ZONE),
+  const start = validateAdminAppointmentStart(input.start, now),
     minutes = totalDuration(lines);
-  if (start.toMillis() < now.toMillis())
-    throw new AppError(
-      "PAST",
-      "Selecciona un horario posterior a la hora actual.",
-      409,
-    );
-  if (
-    start.second ||
-    start.millisecond ||
-    (start.hour * 60 + start.minute) % state.settings.stepMin
-  )
-    throw new AppError(
-      "TIME",
-      "Selecciona una hora dentro de los intervalos de la agenda.",
-    );
   const problems = slotProblems(
     state,
     input.start,

@@ -81,17 +81,17 @@ export function slotProblems(
       (start.hour * 60 + start.minute) % settings.stepMin !== 0
     )
       issues.push("Hora de inicio no permitida");
+    const intervals =
+      settings.weekly.find((d) => d.day === start.weekday)?.intervals || [];
+    const within = intervals.some((i) => {
+      const open = DateTime.fromISO(start.toISODate() + "T" + i.start, {
+          zone: ZONE,
+        }),
+        close = DateTime.fromISO(start.toISODate() + "T" + i.end, { zone: ZONE });
+      return a >= open.toMillis() && a <= close.toMillis();
+    });
+    if (!within) issues.push("Hora de inicio fuera del horario de reservas");
   }
-  const intervals =
-    settings.weekly.find((d) => d.day === start.weekday)?.intervals || [];
-  const within = intervals.some((i) => {
-    const open = DateTime.fromISO(start.toISODate() + "T" + i.start, {
-        zone: ZONE,
-      }),
-      close = DateTime.fromISO(start.toISODate() + "T" + i.end, { zone: ZONE });
-    return a >= open.toMillis() && b <= close.toMillis();
-  });
-  if (!within) issues.push("Fuera del horario o sin margen suficiente");
   const manual = state.busy.some((block) =>
     overlaps(
       a,

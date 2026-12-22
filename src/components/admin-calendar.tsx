@@ -27,6 +27,8 @@ export function AdminCalendar({
   const [employee, setEmployee] = useState("all"),
     [status, setStatus] = useState("confirmed"),
     [search, setSearch] = useState("");
+  const [fullDay, setFullDay] = useState(false);
+  const now = DateTime.now().toMillis();
   const anchor = DateTime.fromISO(date, { zone: ZONE }).setLocale("es");
   const start =
     view === "week"
@@ -108,9 +110,9 @@ export function AdminCalendar({
   const closing = state.settings.weekly
     .flatMap((d) => d.intervals)
     .map((i) =>
-      Math.ceil(Number(i.end.slice(0, 2)) + Number(i.end.slice(3)) / 60),
+      Number(i.end.slice(0, 2)) + 1,
     );
-  const fromHour = Math.max(
+  const fromHour = fullDay ? 0 : Math.max(
     0,
     Math.min(
       9,
@@ -118,19 +120,14 @@ export function AdminCalendar({
       ...visible.map((s) => DateTime.fromMillis(s.start, { zone: ZONE }).hour),
     ),
   );
-  const untilHour = Math.min(
+  const untilHour = fullDay ? 24 : Math.min(
     24,
     Math.max(
-      19,
+      20,
       ...closing,
-      ...visible.map((s) =>
-        Math.ceil(
-          DateTime.fromMillis(s.end, { zone: ZONE }).diff(
-            DateTime.fromMillis(s.start, { zone: ZONE }).startOf("day"),
-            "hours",
-          ).hours,
-        ),
-      ),
+      ...days.flatMap((d) => segmentsOnDay(segments, d.toISODate()!).map((s) =>
+        Math.ceil((s.end - d.startOf("day").toMillis()) / 3600_000),
+      )),
     ),
   );
   const hours = Array.from(
@@ -258,6 +255,15 @@ export function AdminCalendar({
             </button>
           ))}
         </div>
+        {view !== "month" && (
+          <button
+            className="button secondary calendar-hours-toggle"
+            aria-pressed={fullDay}
+            onClick={() => setFullDay(!fullDay)}
+          >
+            {fullDay ? "Mostrar horario habitual" : "Mostrar 24 horas"}
+          </button>
+        )}
         <div className="calendar-legend">
           <span>
             <i style={{ background: employeeColor(undefined) }} />
@@ -274,7 +280,7 @@ export function AdminCalendar({
       {view !== "month" ? (
         <>
           <p className="calendar-help">
-            Toca una cita para ver sus detalles.{" "}
+            Puedes registrar a cualquier hora y en días sin atención. Toca una cita para ver sus detalles.{" "}
             {view === "week"
               ? "En el celular puedes deslizar la semana o elegir Día."
               : "Elige un espacio libre para registrar una cita."}
@@ -331,20 +337,15 @@ export function AdminCalendar({
                       <button
                         key={h + ":" + m}
                         className="calendar-slot"
-                        tabIndex={h === fromHour && m === 0 ? 0 : -1}
+                        tabIndex={
+                          d.set({ hour: h, minute: m }).toMillis() >= now &&
+                          ((h === fromHour && m === 0) || d.set({ hour: h, minute: m }).minus({ minutes: 30 }).toMillis() < now)
+                            ? 0 : -1
+                        }
                         disabled={
                           busy ||
                           d.set({ hour: h, minute: m }).toMillis() <
-                            DateTime.now().toMillis() ||
-                          !state.settings.weekly
-                            .find((w) => w.day === d.weekday)
-                            ?.intervals.some((r) => {
-                              const t =
-                                String(h).padStart(2, "0") +
-                                ":" +
-                                String(m).padStart(2, "0");
-                              return t >= r.start && t < r.end;
-                            })
+                            now
                         }
                         onKeyDown={(e) => {
                           const delta = (

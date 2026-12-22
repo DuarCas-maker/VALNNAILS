@@ -37,6 +37,7 @@ import { Dialog } from "./dialog";
 import { NoticeContext } from "./notice-context";
 import { RecordDialog } from "./admin-record";
 import { AdminCalendar } from "./admin-calendar";
+import { PAST_APPOINTMENT_MESSAGE } from "@/lib/appointment-time";
 import { AppointmentForm } from "./admin-appointment";
 import { Availability, Catalog, Team } from "./admin-settings";
 import type { SaveCommand } from "./admin-types";
@@ -1131,6 +1132,7 @@ function ActionDialog({
   busy: boolean;
   onClose: () => void;
 }) {
+  const [error, setError] = useState("");
   const [reason, setReason] = useState(""),
     [start, setStart] = useState(
       action.start
@@ -1153,6 +1155,14 @@ function ActionDialog({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          setError("");
+          if (
+            action.kind === "reschedule" &&
+            DateTime.fromISO(start, { zone: ZONE }).toMillis() < DateTime.now().toMillis()
+          ) {
+            setError(PAST_APPOINTMENT_MESSAGE);
+            return;
+          }
           const command: AdminCommand =
             action.kind === "reschedule"
               ? {
@@ -1170,12 +1180,20 @@ function ActionDialog({
             Nuevo día y hora · Colombia
             <input
               type="datetime-local"
+              step={60}
+              aria-describedby="reschedule-past-help"
               required
               value={start}
               onChange={(e) => setStart(e.target.value)}
             />
           </label>
         )}
+        {action.kind === "reschedule" && (
+          <p className="muted" id="reschedule-past-help">
+            {PAST_APPOINTMENT_MESSAGE}
+          </p>
+        )}
+        {error && <p className="error-message" role="alert">{error}</p>}
         <p className="muted">
           El movimiento quedará registrado en el historial.
         </p>

@@ -11,6 +11,7 @@ import {
 import { commandSchema } from "@/lib/validation";
 import { money, duration } from "@/lib/format";
 import { suggestedAppointmentStart } from "@/lib/calendar";
+import { PAST_APPOINTMENT_MESSAGE } from "@/lib/appointment-time";
 import { Dialog } from "./dialog";
 import type { SaveCommand } from "./admin-types";
 export function AppointmentForm({
@@ -70,13 +71,18 @@ export function AppointmentForm({
           e.preventDefault();
           if (busy || saving.current) return;
           setError("");
+          const proposed = DateTime.fromISO(date + "T" + time, { zone: ZONE });
+          if (proposed.isValid && proposed.toMillis() < DateTime.now().toMillis()) {
+            setError(PAST_APPOINTMENT_MESSAGE);
+            return;
+          }
           const command = {
             type: "appointment" as const,
             id: appointment?.id,
             key,
             name,
             phone,
-            start: DateTime.fromISO(date + "T" + time, { zone: ZONE }).toISO(),
+            start: proposed.toISO(),
             lines,
             reason,
           };
@@ -128,7 +134,7 @@ export function AppointmentForm({
               <input
                 type="date"
                 value={date}
-                min={now.toISODate()!}
+                aria-describedby="appointment-past-help"
                 onChange={(e) => setDate(e.target.value)}
                 required
               />
@@ -139,11 +145,15 @@ export function AppointmentForm({
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                step={state.settings.stepMin * 60}
+                step={60}
+                aria-describedby="appointment-past-help"
                 required
               />
             </label>
           </div>
+          <p className="muted" id="appointment-past-help">
+            {PAST_APPOINTMENT_MESSAGE}
+          </p>
           <div className="appointment-service-heading">
             <h3>Servicios de la cita</h3>
             <span>
@@ -297,8 +307,9 @@ export function AppointmentForm({
           )}
           <p className="notice appointment-note">
             <CalendarDays size={18} />
-            La cita ocupará cupo y se sincronizará con Google Calendar. Se
-            validan el horario, los bloqueos y la disponibilidad del equipo.
+            Puedes elegir cualquier hora, incluso en días sin atención. La cita
+            ocupará cupo y se sincronizará con Google Calendar. Se respetan los
+            bloqueos y la disponibilidad del equipo.
           </p>
           <label className="field">
             {appointment ? "Motivo del cambio" : "Nota del agendamiento"}

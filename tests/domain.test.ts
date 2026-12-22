@@ -122,21 +122,19 @@ test("bloqueos manuales ocupan todos los cupos y no se confunden con reservas", 
   ];
   assert(slotProblems(s, start, 60, now).some((p) => p.includes("bloqueo")));
 });
-test("horarios deben caber completos con margen y respetar pausas", () => {
+test("franjas públicas limitan el inicio y permiten continuar durante pausas", () => {
   const s = initialState(true);
   const slots = slotsForDate(s, "2026-12-22", ["polygel-bano"], now);
   assert(slots.some((v) => v.includes("09:00")));
-  assert(!slots.some((v) => v.includes("15:30")));
+  assert(slots.some((v) => v.includes("18:00")));
+  assert(!slots.some((v) => v.includes("18:30")));
   assert(slots.some((v) => v.includes("15:00")));
   s.settings.weekly[1].intervals = [
     { start: "09:00", end: "12:00" },
     { start: "13:00", end: "18:00" },
   ];
-  assert(
-    slotProblems(s, "2026-12-22T11:00:00-05:00", 60, now).some((p) =>
-      p.includes("horario"),
-    ),
-  );
+  assert.deepEqual(slotProblems(s, "2026-12-22T11:00:00-05:00", 60, now), []);
+  assert(slotProblems(s, "2026-12-22T12:30:00-05:00", 15, now).some((p) => p.includes("horario")));
 });
 test("abonos pendientes no reducen saldo; extras sin límite del rango", () => {
   const s = initialState(true);

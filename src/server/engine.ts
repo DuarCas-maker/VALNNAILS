@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import { randomUUID } from "node:crypto";
 import { initialState } from "@/lib/catalog";
 import { prepareAppointment, sameAppointment } from "@/lib/admin-appointment";
+import { validateAdminAppointmentStart } from "@/lib/appointment-time";
 import {
   employeeConflicts,
   refreshConflicts,
@@ -518,7 +519,8 @@ export class Engine {
               "STATUS",
               "Solo se pueden mover citas confirmadas.",
             );
-          const minutes = totalDuration(item.lines),
+          const start = validateAdminAppointmentStart(command.start),
+            minutes = totalDuration(item.lines),
             problems = slotProblems(
               next,
               command.start,
@@ -531,7 +533,7 @@ export class Engine {
             throw new AppError("SLOT_UNAVAILABLE", problems[0], 409);
           const before = structuredClone(item);
           item.start = command.start;
-          item.end = DateTime.fromISO(command.start).plus({ minutes }).toISO()!;
+          item.end = start.plus({ minutes }).toISO()!;
           item.updatedAt = at;
           for (const line of item.lines)
             if (employeeConflicts(next, item, line.id, line.employeeId))

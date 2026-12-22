@@ -41,7 +41,7 @@ export function Availability({
           <div>
             <span className="eyebrow">TU DISPONIBILIDAD</span>
             <h2>Un horario a tu medida</h2>
-            <p>Estas franjas son las que verá la clienta al reservar.</p>
+            <p>Estas franjas indican las horas de inicio, incluida la hora final. La cita puede terminar después o continuar durante una pausa.</p>
           </div>
           <label className="switch-label">
             <input

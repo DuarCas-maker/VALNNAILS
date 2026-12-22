@@ -73,9 +73,9 @@ test("alta manual hoy omite anticipación pública pero respeta cupos y bloquea 
         randomUUID(),
         now,
       ),
-    /actual/,
+    /Servicios realizados/,
   );
-  assert.throws(
+  assert.doesNotThrow(
     () =>
       prepareAppointment(
         state,
@@ -83,9 +83,8 @@ test("alta manual hoy omite anticipación pública pero respeta cupos y bloquea 
         randomUUID(),
         now,
       ),
-    /horario/,
   );
-  assert.throws(
+  assert.doesNotThrow(
     () =>
       prepareAppointment(
         state,
@@ -93,7 +92,6 @@ test("alta manual hoy omite anticipación pública pero respeta cupos y bloquea 
         randomUUID(),
         now,
       ),
-    /horario/,
   );
 });
 test("edición conserva snapshots históricos y no se cruza consigo misma al reordenar", () => {
@@ -267,4 +265,5 @@ test("inicio sugerido respeta cierre, domingo y zona local", () => {
     "2026-12-28T09:00:00.000-05:00",
   );
   assert.equal(suggestedAppointmentStart(state.settings, now).hour, 9);
+  assert.equal(suggestedAppointmentStart(state.settings, DateTime.fromISO("2026-12-26T18:31:00-05:00")).toISO(), "2026-12-26T19:00:00.000-05:00");
 });
