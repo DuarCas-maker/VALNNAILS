@@ -33,3 +33,7 @@ La automatización nativa se reinició durante una secuencia larga de teclas; se
 No verificado: iPhone/Safari físico, corte de red desde el navegador ni evento real en Calendar; errores recuperables de red/persistencia cubiertos en Engine y conflicto HTTP visible en UI. Docker no se construyó: no cambian Dockerfile ni infraestructura. Sin publicación ni migración remota.
 
 Menú independiente: commit 9c89ab2, eslint y typecheck correctos, build local en worktree correcto con advertencia de rutas de dependencias compartidas, verificación visual 360/768/1280 y navegación a Calendario. Evidencia local `.data/release-checks/menu-order.json`; sin publicación.
+
+## Integración lista para publicar
+
+Se leyó y preservó `origin/main` en `e3da76f`, con Estadísticas v2. Se preparó `release/admin-direct-actions` mediante cherry-pick local de menú y acciones (`c005abc`, `7b5f707`), sin conflictos. `npm run check` ejecutado de nuevo sobre esa rama: lint, tipos, 133/133 pruebas y build correctos, sin advertencias de empaquetado. Las diferencias de CSS incorporadas desde main afectan únicamente Estadísticas; las pantallas de esta entrega conservan el código y estilos verificados. No se incorporó trabajo sin commit del workspace principal. Runbook concreto de backup, push a main, postflight y rollback en `rollout.md`; todos los comandos remotos de publicación siguen propuestos, sin ejecutar.
