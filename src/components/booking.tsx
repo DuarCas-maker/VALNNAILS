@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import {
@@ -22,6 +22,7 @@ import { withServiceQuantity, isNailQuantity } from "@/lib/service-quantity";
 import { nationalPhone, colombianPhone } from "@/lib/phone";
 type Confirmation = { id: string; start: string; end: string; status: string };
 export function Booking({ info }: { info: PublicInfo }) {
+  const contactFormId = useId();
   const [step, setStep] = useState(1),
     [selected, setSelected] = useState<string[]>([]),
     [date, setDate] = useState(""),
@@ -379,22 +380,10 @@ export function Booking({ info }: { info: PublicInfo }) {
                       anticipación y hasta {info.horizonDays} días adelante.
                     </span>
                   </div>
-                  <div className="step-actions">
-                    <button className="text-button" onClick={() => go(1)}>
-                      <ArrowLeft size={16} /> Servicios
-                    </button>
-                    <button
-                      className="button"
-                      disabled={!start || loading}
-                      onClick={() => go(3)}
-                    >
-                      Continuar <ArrowRight size={17} />
-                    </button>
-                  </div>
                 </>
               )}
               {step === 3 && (
-                <form onSubmit={submit}>
+                <form id={contactFormId} onSubmit={submit}>
                   <div className="form-grid">
                     <label className="field">
                       Tu nombre <span className="required">Obligatorio</span>
@@ -500,31 +489,7 @@ export function Booking({ info }: { info: PublicInfo }) {
                       .
                     </span>
                   </label>
-                  <div className="step-actions">
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => go(2)}
-                      disabled={busy}
-                    >
-                      <ArrowLeft size={16} /> Día y hora
-                    </button>
-                    <button
-                      className="button"
-                      type="submit"
-                      disabled={busy || !consent}
-                    >
-                      {busy ? "Confirmando…" : "Confirmar mi cita"}
-                      {!busy && <Check size={17} />}
-                    </button>
-                  </div>
                 </form>
-              )}
-              {error && (
-                <div className="error-message" role="alert">
-                  <AlertCircle size={18} />
-                  {error}
-                </div>
               )}
             </section>
             <aside className="booking-summary">
@@ -563,13 +528,26 @@ export function Booking({ info }: { info: PublicInfo }) {
               <div className="summary-footnote">
                 No necesitas abonar para reservar.
               </div>
-              {step === 1 && <div className="summary-actions">
-                {selected.includes("remiendos") && !isNailQuantity(nails) && <p className="error-message" role="alert">Revisa la cantidad de uñas en Remiendos: debe ser de 1 a 20.</p>}
-                <p className="muted">{services.length} {services.length === 1 ? "servicio seleccionado" : "servicios seleccionados"}</p>
-                <button className="button" disabled={!selected.length || !info.available || (selected.includes("remiendos") && !isNailQuantity(nails))} onClick={() => go(2)}>
-                  Elegir día y hora <ArrowRight size={17} />
-                </button>
-              </div>}
+              <div className="summary-actions">
+                {error && <div className="error-message" role="alert"><AlertCircle size={18} />{error}</div>}
+                {step === 1 && <>
+                  {selected.includes("remiendos") && !isNailQuantity(nails) && <p className="error-message" role="alert">Revisa la cantidad de uñas en Remiendos: debe ser de 1 a 20.</p>}
+                  <p className="muted">{services.length} {services.length === 1 ? "servicio seleccionado" : "servicios seleccionados"}</p>
+                  <button className="button" disabled={!selected.length || !info.available || (selected.includes("remiendos") && !isNailQuantity(nails))} onClick={() => go(2)}>
+                    Elegir día y hora <ArrowRight size={17} />
+                  </button>
+                </>}
+                {step === 2 && <>
+                  <button type="button" className="text-button" onClick={() => go(1)}><ArrowLeft size={16} /> Servicios</button>
+                  <button className="button" disabled={!start || loading} onClick={() => go(3)}>Continuar <ArrowRight size={17} /></button>
+                </>}
+                {step === 3 && <>
+                  <button type="button" className="text-button" disabled={busy} onClick={() => go(2)}><ArrowLeft size={16} /> Día y hora</button>
+                  <button className="button" type="submit" form={contactFormId} disabled={busy || !consent}>
+                    {busy ? "Confirmando…" : "Confirmar mi cita"}{!busy && <Check size={17} />}
+                  </button>
+                </>}
+              </div>
             </aside>
           </div>
         )}
