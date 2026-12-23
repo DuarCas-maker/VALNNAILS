@@ -5,6 +5,7 @@ import type { Settings, DataState } from "@/lib/model";
 import type { SaveCommand } from "./admin-types";
 import { duration, money } from "@/lib/format";
 import { employeeColor } from "@/lib/employee-color";
+import { serviceUnit } from "@/lib/catalog-rules";
 const weekdays = [
   "Lunes",
   "Martes",
@@ -328,7 +329,6 @@ export function Team({
   onSave: SaveCommand;
   busy: boolean;
 }) {
-  const [name, setName] = useState("");
   return (
     <section className="admin-panel">
       <div className="section-title">
@@ -337,29 +337,6 @@ export function Team({
           <p>Los empleados se asignan internamente a cada servicio.</p>
         </div>
       </div>
-      <form
-        className="team-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (await onSave({ type: "employee", name, active: true }))
-            setName("");
-        }}
-      >
-        <label className="field">
-          Nombre del empleado
-          <input
-            required
-            minLength={2}
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Escribe su nombre"
-          />
-        </label>
-        <button className="button" disabled={busy}>
-          <Plus size={16} /> Añadir empleado
-        </button>
-      </form>
       <div className="team-grid">
         {state.employees.map((employee, index) => (
           <div className="team-card" key={employee.id}>
@@ -483,6 +460,7 @@ function CatalogRow({
         <small>
           Rango: {money(s.baseCOP)} – {money(Math.round(s.baseCOP * 1.3))}
         </small>
+        {serviceUnit(s) && <small>Por {serviceUnit(s)!.singular} · Máximo {serviceUnit(s)!.max} {serviceUnit(s)!.plural}</small>}
       </td>
       <td>
         <input

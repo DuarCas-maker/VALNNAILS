@@ -48,6 +48,7 @@ import actionStyles from "./admin-actions.module.css";
 import { AppointmentForm } from "./admin-appointment";
 import { Availability, Catalog, Team } from "./admin-settings";
 import type { SaveCommand } from "./admin-types";
+import { CatalogWizard, EmployeeCreateDialog, type SaveCatalog } from "./catalog-wizard";
 const AdminStatistics = dynamic(() => import("./admin-statistics").then(module => module.AdminStatistics), {
   loading: () => <p className="notice" role="status">Cargando estadísticas…</p>,
 });
@@ -91,6 +92,8 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
     [filterDate, setFilterDate] = useState(""),
     [status, setStatus] = useState("upcoming"),
     [checkoutOnly, setCheckoutOnly] = useState(false),
+    [catalogOpen, setCatalogOpen] = useState(false),
+    [employeeOpen, setEmployeeOpen] = useState(false),
     [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
     [detail, setDetail] = useState<string | null>(null),
     [assignmentId, setAssignmentId] = useState<string | null>(null),
@@ -168,6 +171,27 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
     } finally {
       setBusy(false);
     }
+  };
+  const saveCatalog: SaveCatalog = async (command, photo) => {
+    setBusy(true); setNotice(null);
+    try {
+      const body = new FormData();
+      body.set("data", JSON.stringify({ revision: state.revision, command }));
+      if (photo) body.set("photo", photo);
+      const response = await fetch("/api/admin/catalog", { method: "POST", body });
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) await reload();
+        throw new Error(result.error?.message || "No se pudo crear el servicio.");
+      }
+      setData({ ...data, state: result.state });
+      setNotice({ message: "Servicio creado en el catálogo.", kind: "success" });
+      return true;
+    } catch (error) {
+      setNotice({ message: error instanceof TypeError ? "No se pudo contactar con el servidor. Revisa tu conexión y vuelve a intentar; tus datos siguen en el formulario." : (error as Error).message, kind: "error" });
+      return false;
+    }
+    finally { setBusy(false); }
   };
   async function googleAction(path: string) {
     setBusy(true);
@@ -345,12 +369,18 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                     : navigation.find((n) => n.id === tab)?.label}
                 </h1>
               </div>
-              {tab !== "statistics" && <button
+              {["agenda", "calendar", "records", "team", "catalog"].includes(tab) && <button
                 className="button"
-                onClick={() => { setNotice(null); if (tab === "agenda" || tab === "calendar") setBooking({}); else openRecord({}); }}
+                onClick={() => {
+                  setNotice(null);
+                  if (tab === "agenda" || tab === "calendar") setBooking({});
+                  else if (tab === "records") openRecord({});
+                  else if (tab === "team") setEmployeeOpen(true);
+                  else if (tab === "catalog") setCatalogOpen(true);
+                }}
                 disabled={busy || !data.connected}
               >
-                <Plus size={17} /> {tab === "agenda" || tab === "calendar" ? "Registrar agendamiento" : "Registrar servicio"}
+                <Plus size={17} /> {tab === "agenda" || tab === "calendar" ? "Registrar agendamiento" : tab === "team" ? "Añadir empleado" : tab === "catalog" ? "Registrar nuevo servicio" : "Registrar servicio"}
               </button>}
             </div>
             {(!data.connected || state.syncError || data.pending) && (
@@ -895,6 +925,8 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
           busy={busy} onClose={() => setAssignmentId(null)} />}
         {receiving && <RecordPaymentDialog key={receiving.id} record={receiving} state={state} save={save}
           busy={busy} onClose={() => setPaymentRecordId(null)} />}
+        {catalogOpen && <CatalogWizard state={state} busy={busy} onSave={saveCatalog} onClose={() => setCatalogOpen(false)} />}
+        {employeeOpen && <EmployeeCreateDialog busy={busy} onSave={save} onClose={() => setEmployeeOpen(false)} />}
         {selected && (
           <AppointmentDialog
             appointment={selected}
