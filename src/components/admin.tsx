@@ -34,6 +34,7 @@ import { recordTotals, verifiedDeposits } from "@/lib/finance";
 import { businessName } from "@/lib/branding";
 import { Brand } from "./brand";
 import { Dialog } from "./dialog";
+import { ReceiptDialog } from "./receipt-dialog";
 import { NoticeContext } from "./notice-context";
 import { RecordDialog } from "./admin-record";
 import { AdminCalendar } from "./admin-calendar";
@@ -83,6 +84,7 @@ export function Admin({ initial }: { initial: AdminData }) {
     [record, setRecord] = useState<RecordTarget | null>(null),
     [action, setAction] = useState<Action | null>(null),
     [auditItem, setAuditItem] = useState<Audit | null>(null),
+    [receiptId, setReceiptId] = useState<string | null>(null),
     [menu, setMenu] = useState(false);
   useEffect(() => {
     if (!menu || !mobile) return;
@@ -683,14 +685,13 @@ export function Admin({ initial }: { initial: AdminData }) {
                           <td className="number">{money(p.amountCOP)}</td>
                           <td>
                             {p.receiptId ? (
-                              <a
+                              <button
+                                type="button"
                                 className="text-button"
-                                href={"/api/receipts/" + p.receiptId}
-                                target="_blank"
-                                rel="noreferrer"
+                                onClick={() => setReceiptId(p.receiptId)}
                               >
                                 Ver imagen <ExternalLink size={13} />
-                              </a>
+                              </button>
                             ) : (
                               "Sin imagen"
                             )}
@@ -866,6 +867,7 @@ export function Admin({ initial }: { initial: AdminData }) {
           </div>
         )}
         {booking && <AppointmentForm state={state} appointment={booking.appointment} start={booking.start} busy={busy} onSave={save} onClose={() => setBooking(null)} />}
+        {receiptId && <ReceiptDialog key={receiptId} id={receiptId} onClose={() => setReceiptId(null)} />}
         {selected && (
           <AppointmentDialog
             appointment={selected}

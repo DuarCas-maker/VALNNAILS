@@ -1261,6 +1261,9 @@ td small {
 .modal-wide {
   width: 860px;
 }
+.receipt-viewer { min-height: 180px; text-align: center; }
+.receipt-viewer img { display: block; width: 100%; height: auto; max-height: 65dvh; object-fit: contain; }
+.receipt-viewer + .modal-actions .button { min-height: 44px; }
 .modal::backdrop {
   background: #26132F70;
   backdrop-filter: blur(3px);

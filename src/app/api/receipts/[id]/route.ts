@@ -1,9 +1,10 @@
 import { engine } from "@/server/engine";
 import { requireAdmin } from "@/server/security";
 import { failure } from "@/server/http";
+import { receiptResponse } from "@/server/receipt-response";
 export const dynamic = "force-dynamic";
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -12,15 +13,7 @@ export async function GET(
     if (!/^[a-zA-Z0-9_-]{10,150}$/.test(id))
       return new Response(null, { status: 404 });
     const file = await (await engine()).download(id);
-    return new Response(new Uint8Array(file.bytes), {
-      headers: {
-        "Content-Type": file.mime,
-        "Content-Disposition": "inline; filename=comprobante",
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-      },
-    });
+    return receiptResponse(file, new URL(request.url).searchParams.get("download") === "1");
   } catch (error) {
     return failure(error);
   }
