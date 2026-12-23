@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { DateTime } from "luxon";
 import {
@@ -25,6 +26,7 @@ import {
   X,
   ExternalLink,
   Menu,
+  ChartNoAxesCombined,
 } from "lucide-react";
 import type { AdminData, Appointment, ServiceRecord, Audit } from "@/lib/model";
 import { ZONE } from "@/lib/model";
@@ -43,11 +45,15 @@ import { PAST_APPOINTMENT_MESSAGE } from "@/lib/appointment-time";
 import { AppointmentForm } from "./admin-appointment";
 import { Availability, Catalog, Team } from "./admin-settings";
 import type { SaveCommand } from "./admin-types";
+const AdminStatistics = dynamic(() => import("./admin-statistics").then(module => module.AdminStatistics), {
+  loading: () => <p className="notice" role="status">Cargando estadísticas…</p>,
+});
 const navigation = [
   { id: "agenda", label: "Agendamiento", icon: ListTodo },
   { id: "calendar", label: "Calendario", icon: CalendarDays },
   { id: "records", label: "Servicios realizados", icon: ClipboardList },
   { id: "payments", label: "Abonos", icon: Wallet },
+  { id: "statistics", label: "Estadísticas", icon: ChartNoAxesCombined },
   { id: "team", label: "Equipo", icon: Users },
   { id: "availability", label: "Disponibilidad", icon: SlidersHorizontal },
   { id: "catalog", label: "Catálogo de servicios", icon: Sparkles },
@@ -331,13 +337,13 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                     : navigation.find((n) => n.id === tab)?.label}
                 </h1>
               </div>
-              <button
+              {tab !== "statistics" && <button
                 className="button"
                 onClick={() => { setNotice(null); if (tab === "agenda" || tab === "calendar") setBooking({}); else openRecord({}); }}
                 disabled={busy || !data.connected}
               >
                 <Plus size={17} /> {tab === "agenda" || tab === "calendar" ? "Registrar agendamiento" : "Registrar servicio"}
-              </button>
+              </button>}
             </div>
             {(!data.connected || state.syncError || data.pending) && (
               <div className="notice integration-notice">
@@ -761,6 +767,7 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                 )}
               </section>
             )}
+            {tab === "statistics" && <AdminStatistics state={state} now={now} />}
             {tab === "team" && <Team state={state} onSave={save} busy={busy} />}
             {tab === "availability" && (
               <Availability
