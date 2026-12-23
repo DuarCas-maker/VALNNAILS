@@ -1321,6 +1321,12 @@ td small {
 .appointment-detail-heading > .tag {
   margin-left: auto;
 }
+.appointment-email {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .detail-date {
   display: flex;
   align-items: center;

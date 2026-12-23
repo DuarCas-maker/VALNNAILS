@@ -20,6 +20,7 @@ import { duration, priceRange, localDate, localTime } from "@/lib/format";
 import { ZONE, type PublicInfo } from "@/lib/model";
 import { withServiceQuantity, isNailQuantity } from "@/lib/service-quantity";
 import { nationalPhone, colombianPhone } from "@/lib/phone";
+import { emailSchema } from "@/lib/validation";
 type Confirmation = { id: string; start: string; end: string; status: string };
 export function Booking({ info }: { info: PublicInfo }) {
   const contactFormId = useId();
@@ -35,6 +36,8 @@ export function Booking({ info }: { info: PublicInfo }) {
   const [name, setName] = useState(""),
     [nails, setNails] = useState(1),
     [phone, setPhone] = useState(""),
+    [email, setEmail] = useState(""),
+    [emailError, setEmailError] = useState(""),
     [hasDeposit, setHasDeposit] = useState(false),
     [deposit, setDeposit] = useState(""),
     [receipt, setReceipt] = useState<File | null>(null),
@@ -45,6 +48,7 @@ export function Booking({ info }: { info: PublicInfo }) {
     ),
     [key] = useState(() => crypto.randomUUID());
   const heading = useRef<HTMLHeadingElement>(null),
+    emailInput = useRef<HTMLInputElement>(null),
     requestId = useRef(0),
     services = selected
       .map((id) => info.services.find((s) => s.id === id)!)
@@ -97,6 +101,13 @@ export function Booking({ info }: { info: PublicInfo }) {
     event.preventDefault();
     if (busy) return;
     setError("");
+    const parsedEmail = emailSchema.safeParse(email);
+    if (!parsedEmail.success) {
+      setEmailError(parsedEmail.error.issues[0].message);
+      emailInput.current?.focus();
+      return;
+    }
+    setEmailError("");
     if (!colombianPhone(phone)) {
       setError("Escribe los 10 dígitos de tu número de WhatsApp, sin indicativo de país.");
       return;
@@ -110,6 +121,7 @@ export function Booking({ info }: { info: PublicInfo }) {
           key,
           name,
           phone: colombianPhone(phone),
+          email: parsedEmail.data,
           services: selected,
           quantities: selected.includes("remiendos") ? { remiendos: nails } : {},
           start,
@@ -123,10 +135,17 @@ export function Booking({ info }: { info: PublicInfo }) {
           body: data,
         }),
         result = await response.json();
-      if (!response.ok)
+      if (!response.ok) {
+        const fieldError = result.error?.fields?.find((field: { field: string; message: string }) => field.field === "email");
+        if (fieldError) {
+          setEmailError(fieldError.message);
+          emailInput.current?.focus();
+          return;
+        }
         throw new Error(
           result.error?.message || "No pudimos confirmar tu reserva.",
         );
+      }
       setConfirmed(result);
     } catch (error) {
       setError((error as Error).message);
@@ -384,7 +403,7 @@ export function Booking({ info }: { info: PublicInfo }) {
               )}
               {step === 3 && (
                 <form id={contactFormId} onSubmit={submit}>
-                  <div className="form-grid">
+                  <div className="form-grid three">
                     <label className="field">
                       Tu nombre <span className="required">Obligatorio</span>
                       <input
@@ -411,6 +430,23 @@ export function Booking({ info }: { info: PublicInfo }) {
                         placeholder="300 000 0000"
                       />
                       <small>Escribe los 10 dígitos, sin indicativo de país.</small>
+                    </label>
+                    <label className="field">
+                      Correo electrónico <span className="required">Obligatorio</span>
+                      <input
+                        type="email"
+                        ref={emailInput}
+                        name="email"
+                        autoComplete="email"
+                        required
+                        maxLength={254}
+                        value={email}
+                        onChange={(e) => { setEmail(e.target.value); setEmailError(""); }}
+                        aria-invalid={emailError ? true : undefined}
+                        aria-describedby={emailError ? contactFormId + "-email-error" : undefined}
+                        placeholder="nombre@ejemplo.com"
+                      />
+                      {emailError && <small id={contactFormId + "-email-error"} className="error-message" role="alert">{emailError}</small>}
                     </label>
                   </div>
                   <fieldset className="deposit-fieldset">

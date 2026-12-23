@@ -63,6 +63,7 @@ export interface Appointment {
   key: string;
   name: string;
   phone: string;
+  email?: string;
   start: string;
   end: string;
   status: "confirmed" | "cancelled" | "completed";

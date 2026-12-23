@@ -31,11 +31,15 @@ const publicPhone = z.string().trim().transform((value, context) => {
   context.addIssue({ code: "custom", message: "Escribe los 10 dígitos de tu número de WhatsApp, sin indicativo de país." });
   return z.NEVER;
 }).pipe(phone);
+export const emailSchema = z.string().trim().max(254, "El correo debe tener máximo 254 caracteres.").pipe(
+  z.email({ error: "Escribe un correo electrónico válido." }),
+);
 export const bookingSchema = z
   .object({
     key: z.string().uuid(),
     name: z.string().trim().min(2).max(100),
     phone: publicPhone,
+    email: emailSchema,
     services: z.array(z.string().min(1).max(80)).min(1).max(17),
     quantities: quantitiesSchema.optional(),
     start: z.iso.datetime({ offset: true }),

@@ -81,6 +81,7 @@ export type Database = {
           booking_key: string
           conflicts: NonNullable<Json>
           created_at: string
+          email: string | null
           ends_at: string
           google_event_id: string
           id: string
@@ -96,6 +97,7 @@ export type Database = {
           booking_key: string
           conflicts: NonNullable<Json>
           created_at: string
+          email?: string | null
           ends_at: string
           google_event_id: string
           id: string
@@ -110,6 +112,7 @@ export type Database = {
           booking_key?: string
           conflicts?: NonNullable<Json>
           created_at?: string
+          email?: string | null
           ends_at?: string
           google_event_id?: string
           id?: string

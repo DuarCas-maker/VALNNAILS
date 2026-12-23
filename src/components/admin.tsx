@@ -1044,6 +1044,7 @@ function AppointmentDialog({
           >
             {a.phone} <ArrowUpRight size={13} />
           </a>
+          {a.email && <p className="appointment-email">Correo: {a.email}</p>}
         </div>
         <Status status={a.status} />
       </div>

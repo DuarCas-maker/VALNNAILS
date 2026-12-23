@@ -77,6 +77,7 @@ async function fixture() {
       .plus({ days: 2, hours: 9 })
       .toISO()!;
   const input = () => ({
+    email: "clienta@example.test",
     key: randomUUID(),
     name: "Cliente de prueba",
     phone: "+573000000000",
@@ -124,6 +125,9 @@ test("doble envío conserva reserva y no duplica evento ni abono", async () => {
     assert.equal(f.calendar.size, 1);
     assert.equal(f.state().appointments.length, 1);
     await assert.rejects(f.engine.book({ ...input, name: "Otro nombre" }));
+    assert.equal(first.email, input.email);
+    await assert.rejects(f.engine.book({ ...input, email: "otra@example.test" }), { code: "KEY_REUSED" });
+    assert.equal(f.state().appointments.length, 1);
   } finally {
     await cleanup(f.dir);
   }
@@ -264,6 +268,7 @@ test("alta administrativa genera evento, ocupa cupo y reintento no duplica", asy
     const before = (await f.engine.view()).state;
     const created = await f.engine.command(before.revision, command, "admin@example.invalid");
     assert.equal(f.calendar.size, 1); assert.equal(created.appointments.length, 1);
+    assert.equal(created.appointments[0].email, undefined);
     const again = await f.engine.command(before.revision, command, "admin@example.invalid");
     assert.equal(again.revision, created.revision); assert.equal(f.calendar.size, 1);
     await assert.rejects(f.engine.book({ ...input, key: randomUUID() }), /cupo/);
@@ -271,6 +276,7 @@ test("alta administrativa genera evento, ocupa cupo y reintento no duplica", asy
     const item = created.appointments[0];
     const edited = await f.engine.command(created.revision, { ...command, id: item.id, name: "Nombre corregido", reason: "Corregir datos" }, "admin@example.invalid");
     assert.equal(edited.appointments[0].googleEventId, item.googleEventId);
+    assert.equal(edited.appointments[0].email, undefined);
     assert.equal(f.calendar.size, 1); assert.equal(f.calendar.get(item.id)!.name, "Nombre corregido");
   } finally { await cleanup(f.dir); }
 });
@@ -380,12 +386,14 @@ test("Remiendos mantiene cantidad al reservar, reintentar, editar y registrar el
     let next=(await f.engine.view()).state;
     next=await f.engine.command(next.revision,{type:"appointment",id:item.id,key:item.key,name:item.name,phone:item.phone,start:item.start,lines:[{serviceId:"remiendos",employeeId:null,quantity:5}],reason:"Ajustar uñas"},"admin@example.invalid");
     assert.equal(f.calendar.get(item.id)!.lines[0].quantity,5);
+    assert.equal(next.appointments[0].email, input.email);
     const checkoutTime = DateTime.fromISO(item.start).toMillis();
     t.mock.method(Date, "now", () => checkoutTime);
     next=await f.engine.command(next.revision,{type:"record",record:{appointmentId:item.id,name:item.name,phone:item.phone,date:item.start.slice(0,10),collectedCOP:0,lines:[{serviceId:"remiendos",quantity:4,employeeId:null,extraCOP:5000}],reason:"Uñas atendidas"}},"admin@example.invalid");
     assert.equal(next.records[0].lines[0].baseCOP,40000);
     assert.equal(next.records[0].lines[0].quantity,4);
     assert.equal(next.records[0].lines[0].extraCOP,5000);
+    assert.equal(next.appointments[0].email, input.email);
   } finally { await cleanup(f.dir); }
 });
 
@@ -532,6 +540,7 @@ test("reagendar mueve todos los servicios y el mismo evento sin tocar la otra ci
     assert.equal(moved.start, start);
     assert.equal(DateTime.fromISO(moved.end).diff(DateTime.fromISO(moved.start), "minutes").minutes, first.lines.reduce((sum, l) => sum + l.durationMin, 0));
     assert.equal(moved.googleEventId, first.googleEventId);
+    assert.equal(moved.email, first.email);
     assert.deepEqual(moved.lines, before.appointments.find(a => a.id === first.id)!.lines);
     assert.deepEqual(next.appointments.find(a => a.id === other.id), before.appointments.find(a => a.id === other.id));
     assert.deepEqual(next.payments, before.payments);

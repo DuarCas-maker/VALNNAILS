@@ -6,7 +6,7 @@ export default function Privacy() {
       <Brand />
       <h1>Privacidad de tus datos</h1>
       <p>
-        Usamos tu nombre, número de WhatsApp, servicios seleccionados y horario
+        Usamos tu nombre, número de WhatsApp, correo electrónico, servicios seleccionados y horario
         para organizar tu cita y registrar la atención. Si declaras un abono,
         guardamos su valor y comprobante para verificarlo.
       </p>
@@ -23,8 +23,8 @@ export default function Privacy() {
         conservan un historial administrativo.
       </p>
       <p>
-        No enviamos mensajes automáticos por WhatsApp ni procesamos pagos en
-        línea.
+        No enviamos correos ni mensajes automáticos por WhatsApp, ni procesamos
+        pagos en línea.
       </p>
       <Link className="button secondary" href="/">
         Volver a reservar

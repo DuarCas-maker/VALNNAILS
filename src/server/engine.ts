@@ -288,6 +288,7 @@ export class Engine {
       key: string;
       name: string;
       phone: string;
+      email: string;
       services: string[];
       quantities?: Record<string, number | undefined>;
       start: string;
@@ -304,6 +305,7 @@ export class Engine {
         if (
           existing.name !== input.name ||
           existing.phone !== input.phone ||
+          (existing.email || "") !== input.email ||
           this.state.payments
             .filter((p) => p.appointmentId === existing.id)
             .reduce((sum, p) => sum + p.amountCOP, 0) !== input.depositCOP ||
@@ -342,6 +344,7 @@ export class Engine {
           key: input.key,
           name: input.name,
           phone: input.phone,
+          email: input.email,
           start: input.start,
           end: DateTime.fromISO(input.start).plus({ minutes }).toISO()!,
           status: "confirmed",

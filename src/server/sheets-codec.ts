@@ -17,6 +17,7 @@ const columns = {
     "googleEventId",
     "createdAt",
     "updatedAt",
+    "email",
   ],
   ServiciosCita: [
     "appointmentId",
@@ -179,7 +180,7 @@ export function decodeTables(tables: Table[]): DataState {
   const lines = get("ServiciosCita"),
     recordLines = get("ServiciosRegistro");
   state.appointments = get("Citas").map((row) => ({
-    ...row,
+    ...Object.fromEntries(Object.entries(row).filter(([key, value]) => key !== "email" || !!value)),
     conflicts: JSON.parse(String(row.conflicts || "[]")),
     lines: lines
       .filter((l) => l.appointmentId === row.id)

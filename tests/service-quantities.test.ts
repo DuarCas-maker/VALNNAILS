@@ -67,7 +67,7 @@ test("slots usan todas las uñas al comprobar bloqueos", () => {
   assert(!long.some(s=>s.includes("10:00")));
 });
 test("teléfono nacional público se normaliza a +57 y mapa de cantidades es estricto", () => {
-  const input = {key:randomUUID(),name:"Cliente sintética",phone:"3000000000",services:["remiendos"],start:command().start,consent:true as const,quantities:{remiendos:3}};
+  const input = {key:randomUUID(),name:"Cliente sintética",phone:"3000000000",email:"clienta@example.test",services:["remiendos"],start:command().start,consent:true as const,quantities:{remiendos:3}};
   const parsed = bookingSchema.parse(input);
   assert.equal(parsed.phone,"+573000000000");
   assert.equal(parsed.quantities?.remiendos,3);

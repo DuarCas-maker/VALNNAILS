@@ -70,6 +70,7 @@ const png = Buffer.from(
   input = {
     key: randomUUID(),
     name: "Prueba HTTP ficticia",
+    email: "clienta@example.test",
     phone: "+570000000000",
     services: ["semi-manos", "depilacion-cejas"],
     start,

@@ -78,6 +78,7 @@ export function prepareAppointment(
     key: old?.key || input.key,
     name: input.name,
     phone: input.phone,
+    ...(old?.email ? { email: old.email } : {}),
     start: input.start,
     end: start.plus({ minutes }).toISO()!,
     status: "confirmed",

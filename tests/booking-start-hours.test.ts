@@ -44,7 +44,7 @@ test("último inicio público inclusivo a las 19 permite seis horas y zona Colom
   for (const start of ["2026-12-23T19:30:00-05:00", "2026-12-23T08:30:00-05:00", "2026-12-27T19:00:00-05:00"])
     assert(slotProblems(state, start, 15, now).some((p) => p.includes("horario")));
   assert(slotProblems(state, "2026-12-23T19:10:00-05:00", 15, now).some((p) => p.includes("inicio")));
-  assert.equal(bookingSchema.safeParse({ key: randomUUID(), name: "Prueba", phone: "+9991234567", services, start: lastStart, consent: true, publicPolicy: false }).success, false);
+  assert.equal(bookingSchema.safeParse({ key: randomUUID(), name: "Prueba", phone: "+9991234567", email: "clienta@example.test", services, start: lastStart, consent: true, publicPolicy: false }).success, false);
 });
 
 test("franjas limitan solo inicio, incluidos extremos, y bloqueos explícitos sí protegen pausas", () => {

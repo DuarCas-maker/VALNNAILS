@@ -23,6 +23,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
   await db.exec(await fs.readFile("supabase/migrations/20261221211613_valnnails_storage.sql", "utf8"));
   await db.exec(await fs.readFile("supabase/migrations/20261222000731_employee_calendar_color.sql", "utf8"));
   await db.exec(await fs.readFile("supabase/migrations/20261223005228_service_quantity.sql", "utf8"));
+  await db.exec(await fs.readFile("supabase/migrations/20261223065134_booking_email.sql", "utf8"));
   const files = new Map<string, { mime: string; bytes: Buffer }>(), events = new Set<string>();
   let failures = 0;
   const store = new SupabaseStore(async () => ({ url: SUPABASE_PROJECT_URL, secret: "sb_secret_synthetic_local_integration_12345" }), async (url, options) => {
@@ -57,7 +58,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
   const app = await new Engine(provider, journal).initialize();
   const state = (await app.view()).state;
   await app.command(state.revision, { type: "settings", settings: { ...state.settings, enabled: true, capacity: 1, weekly: state.settings.weekly.map(d => ({ day: d.day, intervals: [{ start: "09:00", end: "18:00" }] })) } }, "test@invalid.example");
-  const input = () => ({ key: randomUUID(), name: "Clienta inventada", phone: "+9991234567", services: ["semi-manos"], start: DateTime.now().setZone(ZONE).plus({ days: 2 }).startOf("day").set({ hour: 10 }).toISO()!, depositCOP: 5000 });
+  const input = () => ({ key: randomUUID(), name: "Clienta inventada", phone: "+9991234567", email: "clienta@example.test", services: ["semi-manos"], start: DateTime.now().setZone(ZONE).plus({ days: 2 }).startOf("day").set({ hour: 10 }).toISO()!, depositCOP: 5000 });
   return { db, store, app, provider, journal, files, events, input, failCommits: () => { failures = 3; } };
 }
 
@@ -70,6 +71,7 @@ test("Supabase + Engine: reserva, comprobante privado, cobro y respaldo conserva
   assert.equal(f.events.size, 1); assert.equal(f.files.size, 1);
   let state = await f.store.read();
   assert.equal(state.appointments.length, 1); assert.equal(state.payments.length, 1);
+  assert.equal(state.appointments[0].email, input.email);
   assert.deepEqual((await f.app.download(state.payments[0].receiptId!)).bytes, png);
   const checkoutTime = DateTime.fromISO(appointment.start).toMillis();
   t.mock.method(Date, "now", () => checkoutTime);
@@ -103,6 +105,7 @@ test("Supabase + Engine: un fallo tras Calendar/Storage se recupera sin duplicad
   const recovered = await new Engine(f.provider, f.journal).initialize();
   assert.equal((await recovered.view()).pending, false);
   assert.equal((await f.store.read()).appointments.length, 1);
+  assert.equal((await f.store.read()).appointments[0].email, input.email);
   assert.equal(f.events.size, 1); assert.equal(f.files.size, 1);
   await recovered.book(input);
   assert.equal((await f.store.read()).appointments.length, 1);
