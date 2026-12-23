@@ -14,16 +14,8 @@ export type Database = {
   }
   public: {
     Tables: {
-      valn_categories: {
-        Row: { id: string; name: string; selection: string; description: string | null; image_id: string | null; position: number }
-        Insert: { id: string; name: string; selection: string; description?: string | null; image_id?: string | null; position: number }
-        Update: { id?: string; name?: string; selection?: string; description?: string | null; image_id?: string | null; position?: number }
-        Relationships: []
-        ComputedFields: never
-      }
       valn_appointment_lines: {
         Row: {
-          unit: Json | null
           appointment_id: string
           base_cop: number
           category: string
@@ -34,10 +26,10 @@ export type Database = {
           position: number
           quantity: number | null
           service_id: string
+          unit: Json | null
         }
         ComputedFields: never
         Insert: {
-          unit?: Json | null
           appointment_id: string
           base_cop: number
           category: string
@@ -48,9 +40,9 @@ export type Database = {
           position: number
           quantity?: number | null
           service_id: string
+          unit?: Json | null
         }
         Update: {
-          unit?: Json | null
           appointment_id?: string
           base_cop?: number
           category?: string
@@ -61,15 +53,22 @@ export type Database = {
           position?: number
           quantity?: number | null
           service_id?: string
+          unit?: Json | null
         }
         Relationships: [
-          { foreignKeyName: "valn_appointment_lines_category_fkey"; columns: ["category"]; isOneToOne: false; referencedRelation: "valn_categories"; referencedColumns: ["name"] },
           {
             foreignKeyName: "valn_appointment_lines_appointment_id_fkey"
             columns: ["appointment_id"]
             isOneToOne: false
             referencedRelation: "valn_appointments"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "valn_appointment_lines_category_fkey"
+            columns: ["category"]
+            isOneToOne: false
+            referencedRelation: "valn_categories"
+            referencedColumns: ["name"]
           },
           {
             foreignKeyName: "valn_appointment_lines_employee_id_fkey"
@@ -195,6 +194,34 @@ export type Database = {
         }
         Relationships: []
       }
+      valn_categories: {
+        Row: {
+          description: string | null
+          id: string
+          image_id: string | null
+          name: string
+          position: number
+          selection: string
+        }
+        ComputedFields: never
+        Insert: {
+          description?: string | null
+          id: string
+          image_id?: string | null
+          name: string
+          position: number
+          selection: string
+        }
+        Update: {
+          description?: string | null
+          id?: string
+          image_id?: string | null
+          name?: string
+          position?: number
+          selection?: string
+        }
+        Relationships: []
+      }
       valn_employees: {
         Row: {
           active: boolean
@@ -305,7 +332,6 @@ export type Database = {
       }
       valn_record_lines: {
         Row: {
-          unit: Json | null
           base_cop: number
           category: string
           duration_min: number
@@ -318,10 +344,10 @@ export type Database = {
           record_id: string
           service_id: string
           total_cop: number | null
+          unit: Json | null
         }
         ComputedFields: never
         Insert: {
-          unit?: Json | null
           base_cop: number
           category: string
           duration_min: number
@@ -334,9 +360,9 @@ export type Database = {
           record_id: string
           service_id: string
           total_cop?: never
+          unit?: Json | null
         }
         Update: {
-          unit?: Json | null
           base_cop?: number
           category?: string
           duration_min?: number
@@ -349,9 +375,16 @@ export type Database = {
           record_id?: string
           service_id?: string
           total_cop?: never
+          unit?: Json | null
         }
         Relationships: [
-          { foreignKeyName: "valn_record_lines_category_fkey"; columns: ["category"]; isOneToOne: false; referencedRelation: "valn_categories"; referencedColumns: ["name"] },
+          {
+            foreignKeyName: "valn_record_lines_category_fkey"
+            columns: ["category"]
+            isOneToOne: false
+            referencedRelation: "valn_categories"
+            referencedColumns: ["name"]
+          },
           {
             foreignKeyName: "valn_record_lines_employee_id_fkey"
             columns: ["employee_id"]
@@ -425,7 +458,6 @@ export type Database = {
       }
       valn_services: {
         Row: {
-          unit: Json | null
           active: boolean
           base_cop: number
           category: string
@@ -433,10 +465,10 @@ export type Database = {
           id: string
           name: string
           position: number
+          unit: Json | null
         }
         ComputedFields: never
         Insert: {
-          unit?: Json | null
           active: boolean
           base_cop: number
           category: string
@@ -444,9 +476,9 @@ export type Database = {
           id: string
           name: string
           position: number
+          unit?: Json | null
         }
         Update: {
-          unit?: Json | null
           active?: boolean
           base_cop?: number
           category?: string
@@ -454,21 +486,30 @@ export type Database = {
           id?: string
           name?: string
           position?: number
+          unit?: Json | null
         }
-        Relationships: [{ foreignKeyName: "valn_services_category_fkey"; columns: ["category"]; isOneToOne: false; referencedRelation: "valn_categories"; referencedColumns: ["name"] }]
+        Relationships: [
+          {
+            foreignKeyName: "valn_services_category_fkey"
+            columns: ["category"]
+            isOneToOne: false
+            referencedRelation: "valn_categories"
+            referencedColumns: ["name"]
+          },
+        ]
       }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      valn_valid_unit: { Args: { value: Json }; Returns: boolean }
       valn_commit: {
         Args: { p_commit_id: string; p_state: Json }
         Returns: number
       }
       valn_health: { Args: Record<PropertyKey, never>; Returns: Json }
       valn_read_state: { Args: Record<PropertyKey, never>; Returns: Json }
+      valn_valid_unit: { Args: { value: Json }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

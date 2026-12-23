@@ -7,7 +7,7 @@ import { initialState } from "../src/lib/catalog";
 import { snapshot, selectServices } from "../src/lib/domain";
 import { encodeDatabase, decodeDatabase } from "../src/server/supabase-codec";
 
-const file="20261223073148_dynamic_service_catalog.sql";
+const file="20261223125220_dynamic_service_catalog.sql";
 async function setup(expand=true) {
   const db=new PGlite();
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls; grant usage on schema public to anon,authenticated,service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");

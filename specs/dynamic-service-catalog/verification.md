@@ -1,6 +1,6 @@
 # Verificación
 
-G0–G5: requisitos aclarados, arquitectura inspeccionada, implementación y verificación local completadas. G6 pendiente de autorización para esta entrega nueva. Base revisada: origin/main d38be23 (incluye correo obligatorio en reservas públicas).
+G0–G5: requisitos aclarados, arquitectura inspeccionada, implementación y verificación local completadas. G6 autorizado por el usuario: «sube los cambios a main, aplica la migración de Supabase y haz el deploy de VALNNAILS». Base revisada: origin/main d38be23 (incluye correo obligatorio en reservas públicas). Ejecución y postflight en deployment.md.
 
 ## Evidencia automática
 
@@ -27,10 +27,10 @@ Revisión del diff contra FR/AC: autorización de servidor, privacidad de compro
 
 Correcciones verificadas durante la implementación: nombre real de las constraints anteriores (`*_lines_check`); coalesce antes de INSERT porque CHECK se evalúa antes de ON CONFLICT; conservación de unit en edición de catálogo desde cliente anterior; ancho explícito de checkbox; etiqueta de unidad de 1 carácter separada de la validación de nombres de servicios.
 
-La migración `20261223073148_dynamic_service_catalog.sql` se creó con Supabase CLI 3.8.0. Tipos actualizados manualmente y contrastados con la migración y pruebas PostgreSQL/TypeScript; no se presentan como generados desde el proyecto remoto. No se añadieron dependencias, variables, buckets ni permisos públicos de Storage.
+La migración se creó con Supabase CLI 3.8.0 y, al aplicarla mediante el conector oficial, se alineó con la versión remota `20261223125220_dynamic_service_catalog.sql`. Los tipos preparados manualmente se reemplazaron por los generados desde el esquema remoto después de la expansión; la diferencia es de formato/orden y las relaciones previstas coinciden. No se añadieron dependencias, variables, buckets ni permisos públicos de Storage.
 
 Preflight remoto de solo lectura: cuatro migraciones existentes, incluida `booking_email`; columna de correo presente y catálogo nuevo todavía no aplicado. El esquema anterior y sus nombres de constraints coinciden con la copia local probada.
 
 ## Límites y siguiente paso
 
-No hay Docker CLI local ni iPhone físico: se verificó PostgreSQL con PGlite y responsive con Chrome, no Safari real. En desarrollo se observaron avisos MaxListeners/Fast Refresh durante HMR; el build de producción terminó correctamente. No se ejecutaron migraciones ni pruebas con datos reales en producción. Publicar requiere backup privado, aprobación del usuario, expansión SQL y despliegue según rollout.md.
+No hay Docker CLI local ni iPhone físico: se verificó PostgreSQL con PGlite y responsive con Chrome, no Safari real. En desarrollo se observaron avisos MaxListeners/Fast Refresh durante HMR; el build de producción terminó correctamente. Con la autorización posterior se aplicó la expansión sobre producción; no se crearon citas, pagos, eventos ni categorías de prueba reales. El respaldo cifrado y el resultado remoto se registran en deployment.md.
