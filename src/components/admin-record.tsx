@@ -9,6 +9,8 @@ import type { Appointment, DataState, ServiceRecord } from "@/lib/model";
 import { CATEGORIES, ZONE } from "@/lib/model";
 import { verifiedDeposits } from "@/lib/finance";
 import { money } from "@/lib/format";
+import { NailQuantity } from "./nail-quantity";
+import { quantityName, isNailQuantity } from "@/lib/service-quantity";
 import {
   firstRecordIssue, validateRecordBlock,
   type RecordBlock, type RecordFormIssue,
@@ -41,6 +43,8 @@ export function RecordDialog({
       employeeId: l.employeeId,
       extraCOP: "extraCOP" in l ? Number(l.extraCOP) : 0,
       baseCOP: l.baseCOP,
+      quantity: l.quantity ?? 1,
+      unitBaseCOP: l.baseCOP / (l.quantity ?? 1),
     })),
   );
   const deposit = verifiedDeposits(
@@ -50,7 +54,7 @@ export function RecordDialog({
     ),
     total = lines.reduce((sum, l) => sum + l.baseCOP + l.extraCOP, 0),
     balance = Math.max(0, total - deposit - paid);
-  const draft = { name, phone, date, lines, collectedCOP: paid, reason };
+  const draft = { name, phone, date, lines: lines.map(({ unitBaseCOP, ...line }) => { void unitBaseCOP; return line; }), collectedCOP: paid, reason };
   const clientReady = !validateRecordBlock(1, draft);
   const servicesReady = !validateRecordBlock(2, draft);
 
@@ -103,11 +107,12 @@ export function RecordDialog({
     setAdding(false);
     setLines([...keep, {
       serviceId: id, employeeId: null, extraCOP: 0, baseCOP: service.baseCOP,
+      quantity: 1, unitBaseCOP: service.baseCOP,
     }]);
     setIssue(null);
   }
-  function changeLine(index: number, change: { employeeId?: string | null; extraCOP?: number }) {
-    setLines((current) => current.map((line, i) => i === index ? { ...line, ...change } : line));
+  function changeLine(index: number, change: { employeeId?: string | null; extraCOP?: number; quantity?: number }) {
+    setLines((current) => current.map((line, i) => i === index ? { ...line, ...change, ...(change.quantity !== undefined ? { baseCOP: line.unitBaseCOP * (isNailQuantity(change.quantity) ? change.quantity : 1) } : {}) } : line));
     setIssue(null);
   }
   async function submit(event: React.FormEvent) {
@@ -124,7 +129,7 @@ export function RecordDialog({
           id: existing?.id,
           appointmentId: existing?.appointmentId || appointment?.id || null,
           name, phone, date, collectedCOP: paid,
-          lines: lines.map(({ baseCOP, ...line }) => {
+          lines: draft.lines.map(({ baseCOP, ...line }) => {
             void baseCOP;
             return line;
           }),
@@ -134,6 +139,9 @@ export function RecordDialog({
     } finally {
       saving.current = false;
     }
+  }
+  function lineService(line: { serviceId: string }) {
+    return existing?.lines.find(l => l.serviceId === line.serviceId) || appointment?.lines.find(l => l.serviceId === line.serviceId) || state.services.find(s => s.id === line.serviceId);
   }
   function blockError(section: RecordBlock) {
     return issue?.section === section ? (
@@ -153,7 +161,7 @@ export function RecordDialog({
       wide
     >
       <form ref={form} onSubmit={submit} noValidate className="record-form record-wizard" aria-busy={busy}>
-        <aside className="record-live-summary" aria-label="Resumen del registro"><span className="eyebrow">TU REGISTRO</span><h3>{name || "Nueva cliente"}</h3><p>{date.split("-").reverse().join("/")}</p>{!lines.length && <p>Aún no has añadido servicios.</p>}<ol>{lines.map((line, i) => { const service = state.services.find(s => s.id === line.serviceId); return <li key={line.serviceId}><button type="button" disabled={busy} aria-current={active === 2 && i === serviceIndex ? "step" : undefined} onClick={() => { open(2); setServiceIndex(i); setAdding(false); }}><span>{i + 1}. {service?.category}<small>{service?.name !== service?.category && service?.name}</small></span><strong>{money(line.baseCOP + line.extraCOP)}</strong></button></li>; })}</ol><dl><div><dt>Total</dt><dd>{money(total)}</dd></div><div><dt>Abonos</dt><dd>{money(deposit)}</dd></div><div><dt>Saldo</dt><dd>{money(balance)}</dd></div></dl></aside>
+        <aside className="record-live-summary" aria-label="Resumen del registro"><span className="eyebrow">TU REGISTRO</span><h3>{name || "Nueva cliente"}</h3><p>{date.split("-").reverse().join("/")}</p>{!lines.length && <p>Aún no has añadido servicios.</p>}<ol>{lines.map((line, i) => { const service = state.services.find(s => s.id === line.serviceId); return <li key={line.serviceId}><button type="button" disabled={busy} aria-current={active === 2 && i === serviceIndex ? "step" : undefined} onClick={() => { open(2); setServiceIndex(i); setAdding(false); }}><span>{i + 1}. {service?.category}<small>{service && service.name !== service.category && quantityName(service,line.quantity)}</small></span><strong>{money(line.baseCOP + line.extraCOP)}</strong></button></li>; })}</ol><dl><div><dt>Total</dt><dd>{money(total)}</dd></div><div><dt>Abonos</dt><dd>{money(deposit)}</dd></div><div><dt>Saldo</dt><dd>{money(balance)}</dd></div></dl></aside>
         <fieldset className="record-form-fields" disabled={busy}>
           <legend className="sr-only">Datos del registro</legend>
           <RecordSection
@@ -231,16 +239,16 @@ export function RecordDialog({
             {lines.length > 0 && <div className="record-card-progress" aria-live="polite">Servicio {serviceIndex + 1} de {lines.length}</div>}
             <div className="record-carousel-window"><div className="record-carousel-track" style={{ transform: `translateX(-${serviceIndex * 100}%)` }}>
               {lines.map((line, index) => {
-                const service = state.services.find((s) => s.id === line.serviceId);
+                const service = lineService(line);
                 const label = service
-                  ? service.category + (service.category === service.name ? "" : " · " + service.name)
+                  ? service.category + (service.category === service.name ? "" : " · " + quantityName(service,line.quantity))
                   : "Servicio";
                 return (
                   <article className="record-service-card" key={line.serviceId} inert={index !== serviceIndex} aria-hidden={index !== serviceIndex}>
                     <div className="record-service-card-heading">
                       <div>
                         <h4>{service?.category || "Servicio"}</h4>
-                        {service?.name !== service?.category && <span>{service?.name}</span>}
+                        {service && service.name !== service.category && <span>{quantityName(service,line.quantity)}</span>}
                       </div>
                       <button
                         className="icon-button" type="button" aria-label={"Quitar " + label}
@@ -249,6 +257,7 @@ export function RecordDialog({
                         <Trash2 size={16} />
                       </button>
                     </div>
+                    {service?.category === "Remiendos" && <NailQuantity name={"line-" + index + "-quantity"} value={line.quantity} onChange={quantity => changeLine(index,{quantity})} />}
                     <div className="record-service-inputs">
                       <label className="field">
                         Empleado
@@ -310,12 +319,12 @@ export function RecordDialog({
             </p>
             <ul className="record-charge-services">
               {lines.map((line) => {
-                const service = state.services.find((s) => s.id === line.serviceId);
+                const service = lineService(line);
                 return (
                   <li key={line.serviceId}>
                     <h4>
                       {service?.category || "Servicio"}
-                      {service?.name !== service?.category && <span>{service?.name}</span>}
+                      {service && service.name !== service.category && <span>{quantityName(service,line.quantity)}</span>}
                     </h4>
                     <dl className="record-line-prices">
                       <div><dt>Costo base</dt><dd>{money(line.baseCOP)}</dd></div>

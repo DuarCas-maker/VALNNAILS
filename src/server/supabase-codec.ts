@@ -28,7 +28,7 @@ const fields = {
   payments: { id: "id", appointmentId: "appointment_id", recordId: "record_id", amountCOP: "amount_cop", receiptId: "receipt_id", status: "status", createdAt: "created_at", updatedAt: "updated_at" },
   audit: { id: "id", entity: "entity", entityId: "entity_id", action: "action", before: "before_value", after: "after_value", actor: "actor", at: "at" },
   busy: { id: "id", start: "starts_at", end: "ends_at" },
-  lines: { id: "id", serviceId: "service_id", category: "category", name: "name", baseCOP: "base_cop", durationMin: "duration_min", employeeId: "employee_id" },
+  lines: { id: "id", serviceId: "service_id", category: "category", name: "name", baseCOP: "base_cop", durationMin: "duration_min", employeeId: "employee_id", quantity: "quantity" },
 } satisfies { [Name in keyof FieldColumns]: Record<string, FieldColumns[Name]> };
 
 function encode(value: object, map: Record<string, string>, position: number): Row {
@@ -37,6 +37,7 @@ function encode(value: object, map: Record<string, string>, position: number): R
 function decode(value: Row, map: Record<string, string>): Row {
   const decoded = Object.fromEntries(Object.entries(map).map(([app, db]) => [app, value[db]]));
   if ("color" in decoded && !decoded.color) delete decoded.color;
+  if (decoded.quantity == null) delete decoded.quantity;
   for (const key of ["start", "end", "createdAt", "updatedAt", "at"])
     if (typeof decoded[key] === "string") decoded[key] = new Date(decoded[key] as string).toISOString();
   return decoded;

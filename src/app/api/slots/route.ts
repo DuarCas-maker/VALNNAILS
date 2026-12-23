@@ -3,6 +3,8 @@ import { AppError } from "@/lib/model";
 import { engine } from "@/server/engine";
 import { json, failure } from "@/server/http";
 import { rateLimit, requestKey } from "@/server/security";
+import { quantitiesSchema } from "@/lib/validation";
+import { DateTime } from "luxon";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
@@ -17,7 +19,10 @@ export async function GET(request: Request) {
         "Las reservas no están disponibles en este momento.",
         503,
       );
-    return json({ slots: slotsForDate(state, date, ids) });
+    let quantities;
+    try { quantities = quantitiesSchema.parse(JSON.parse(query.get("quantities") || "{}")); }
+    catch { throw new AppError("QUANTITY", "Selecciona una cantidad válida de uñas."); }
+    return json({ slots: slotsForDate(state, date, ids, DateTime.now(), quantities) });
   } catch (error) {
     return failure(error);
   }

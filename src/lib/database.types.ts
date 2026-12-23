@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       valn_appointment_lines: {
         Row: {
+          quantity: number | null
           appointment_id: string
           base_cop: number
           category: string
@@ -28,6 +29,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          quantity?: number | null
           appointment_id: string
           base_cop: number
           category: string
@@ -39,6 +41,7 @@ export type Database = {
           service_id: string
         }
         Update: {
+          quantity?: number | null
           appointment_id?: string
           base_cop?: number
           category?: string
@@ -288,6 +291,7 @@ export type Database = {
       }
       valn_record_lines: {
         Row: {
+          quantity: number | null
           base_cop: number
           category: string
           duration_min: number
@@ -302,6 +306,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          quantity?: number | null
           base_cop: number
           category: string
           duration_min: number
@@ -315,6 +320,7 @@ export type Database = {
           total_cop?: never
         }
         Update: {
+          quantity?: number | null
           base_cop?: number
           category?: string
           duration_min?: number

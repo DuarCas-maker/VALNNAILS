@@ -9,6 +9,7 @@ import {
   totalDuration,
 } from "./domain";
 import type { AdminCommand } from "./validation";
+import { withServiceQuantity } from "./service-quantity";
 type Command = Extract<AdminCommand, { type: "appointment" }>;
 export function sameAppointment(item: Appointment, input: Command) {
   return (
@@ -21,8 +22,9 @@ export function sameAppointment(item: Appointment, input: Command) {
       item.lines.map((l) => ({
         serviceId: l.serviceId,
         employeeId: l.employeeId,
+        quantity: l.quantity ?? 1,
       })),
-    ) === JSON.stringify(input.lines)
+    ) === JSON.stringify(input.lines.map(l => ({ serviceId: l.serviceId, employeeId: l.employeeId, quantity: l.quantity ?? 1 })))
   );
 }
 export function prepareAppointment(
@@ -57,7 +59,7 @@ export function prepareAppointment(
         "EMPLOYEE",
         "Selecciona una empleada activa o Sin asignar.",
       );
-    return { ...(retained || snapshot([service])[0]), employeeId };
+    return { ...withServiceQuantity(retained || snapshot([service])[0], input.lines[index].quantity ?? retained?.quantity ?? 1), employeeId };
   });
   const start = validateAdminAppointmentStart(input.start, now),
     minutes = totalDuration(lines);

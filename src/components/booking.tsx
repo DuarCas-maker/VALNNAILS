@@ -18,6 +18,8 @@ import { Brand } from "./brand";
 import { ServicePicker } from "./service-picker";
 import { duration, priceRange, localDate, localTime } from "@/lib/format";
 import { ZONE, type PublicInfo } from "@/lib/model";
+import { withServiceQuantity, isNailQuantity } from "@/lib/service-quantity";
+import { nationalPhone, colombianPhone } from "@/lib/phone";
 type Confirmation = { id: string; start: string; end: string; status: string };
 export function Booking({ info }: { info: PublicInfo }) {
   const [step, setStep] = useState(1),
@@ -30,6 +32,7 @@ export function Booking({ info }: { info: PublicInfo }) {
     [busy, setBusy] = useState(false),
     [confirmed, setConfirmed] = useState<Confirmation | null>(null);
   const [name, setName] = useState(""),
+    [nails, setNails] = useState(1),
     [phone, setPhone] = useState(""),
     [hasDeposit, setHasDeposit] = useState(false),
     [deposit, setDeposit] = useState(""),
@@ -44,7 +47,8 @@ export function Booking({ info }: { info: PublicInfo }) {
     requestId = useRef(0),
     services = selected
       .map((id) => info.services.find((s) => s.id === id)!)
-      .filter(Boolean),
+      .filter(Boolean)
+      .map(s => withServiceQuantity(s, s.category === "Remiendos" && isNailQuantity(nails) ? nails : 1)),
     base = services.reduce((sum, s) => sum + s.baseCOP, 0),
     minutes = services.reduce((sum, s) => sum + s.durationMin, 0);
   const firstDay = now.plus({ hours: info.leadHours }).startOf("day"),
@@ -66,7 +70,7 @@ export function Booking({ info }: { info: PublicInfo }) {
     try {
       const response = await fetch(
           "/api/slots?" +
-            new URLSearchParams({ date: value, services: selected.join(",") }),
+            new URLSearchParams({ date: value, services: selected.join(","), quantities: JSON.stringify(selected.includes("remiendos") ? { remiendos: nails } : {}) }),
           { cache: "no-store" },
         ),
         data = await response.json();
@@ -92,6 +96,10 @@ export function Booking({ info }: { info: PublicInfo }) {
     event.preventDefault();
     if (busy) return;
     setError("");
+    if (!colombianPhone(phone)) {
+      setError("Escribe los 10 dígitos de tu número de WhatsApp, sin indicativo de país.");
+      return;
+    }
     setBusy(true);
     try {
       const data = new FormData();
@@ -100,8 +108,9 @@ export function Booking({ info }: { info: PublicInfo }) {
         JSON.stringify({
           key,
           name,
-          phone,
+          phone: colombianPhone(phone),
           services: selected,
+          quantities: selected.includes("remiendos") ? { remiendos: nails } : {},
           start,
           depositCOP: hasDeposit ? Number(deposit) : 0,
           consent,
@@ -241,7 +250,15 @@ export function Booking({ info }: { info: PublicInfo }) {
                   <ServicePicker
                     services={info.services}
                     value={selected}
+                    quantity={nails}
+                    onQuantityChange={(value) => {
+                      setNails(value);
+                      requestId.current++;
+                      setLoading(false); setSlots([]); setDate(""); setStart("");
+                    }}
                     onChange={(ids) => {
+                      requestId.current++;
+                      setLoading(false); setSlots([]);
                       setSelected(ids);
                       setDate("");
                       setStart("");
@@ -251,24 +268,6 @@ export function Booking({ info }: { info: PublicInfo }) {
                     Precios orientativos. El valor final puede incluir extras.
                     <span className="image-note">Imágenes ilustrativas.</span>
                   </p>
-                  <div className="step-actions">
-                    <span className="muted">
-                      {services.length
-                        ? services.length +
-                          " servicio" +
-                          (services.length === 1 ? "" : "s") +
-                          " seleccionado" +
-                          (services.length === 1 ? "" : "s")
-                        : "Elige al menos un servicio"}
-                    </span>
-                    <button
-                      className="button"
-                      disabled={!selected.length || !info.available}
-                      onClick={() => go(2)}
-                    >
-                      Elegir día y hora <ArrowRight size={17} />
-                    </button>
-                  </div>
                 </>
               )}
               {step === 2 && (
@@ -414,13 +413,15 @@ export function Booking({ info }: { info: PublicInfo }) {
                       <span className="required">Obligatorio</span>
                       <input
                         type="tel"
-                        autoComplete="tel"
+                        autoComplete="tel-national"
+                        inputMode="numeric"
+                        pattern="[0-9]{10}"
                         required
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+57 300 000 0000"
+                        onChange={(e) => setPhone(nationalPhone(e.target.value))}
+                        placeholder="300 000 0000"
                       />
-                      <small>Incluye el indicativo de tu país.</small>
+                      <small>Escribe los 10 dígitos, sin indicativo de país.</small>
                     </label>
                   </div>
                   <fieldset className="deposit-fieldset">
@@ -562,6 +563,13 @@ export function Booking({ info }: { info: PublicInfo }) {
               <div className="summary-footnote">
                 No necesitas abonar para reservar.
               </div>
+              {step === 1 && <div className="summary-actions">
+                {selected.includes("remiendos") && !isNailQuantity(nails) && <p className="error-message" role="alert">Revisa la cantidad de uñas en Remiendos: debe ser de 1 a 20.</p>}
+                <p className="muted">{services.length} {services.length === 1 ? "servicio seleccionado" : "servicios seleccionados"}</p>
+                <button className="button" disabled={!selected.length || !info.available || (selected.includes("remiendos") && !isNailQuantity(nails))} onClick={() => go(2)}>
+                  Elegir día y hora <ArrowRight size={17} />
+                </button>
+              </div>}
             </aside>
           </div>
         )}

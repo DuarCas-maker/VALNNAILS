@@ -39,4 +39,9 @@ export const servicePresentation: Record<
     alt: "Aplicación de cera depilatoria sobre la parte baja de una pierna",
     description: "Elige una o varias zonas.",
   },
+  Remiendos: {
+    image: "/images/services/polygel.png",
+    alt: "Reparación individual de una uña",
+    description: "Repara las uñas que necesites. Cada uña suma 10 minutos y un valor base de $10.000.",
+  },
 };

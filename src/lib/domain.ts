@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import { randomUUID } from "node:crypto";
+import { withServiceQuantity } from "./service-quantity";
 import {
   AppError,
   ZONE,
@@ -12,7 +13,8 @@ export function selectServices(
   state: DataState,
   ids: string[],
   active = true,
-): Service[] {
+  quantities: Record<string, number | undefined> = {},
+): (Service & { quantity?: number })[] {
   if (!ids.length || ids.length > 17 || new Set(ids).size !== ids.length)
     throw new AppError(
       "SERVICES",
@@ -32,13 +34,15 @@ export function selectServices(
       .map((s) => s.category);
   if (new Set(categories).size !== categories.length)
     throw new AppError("VARIANT", "Elige una sola opción por categoría.");
-  return found;
+  if (Object.keys(quantities).some(id => id !== "remiendos" || !ids.includes(id)))
+    throw new AppError("QUANTITY", "La cantidad debe corresponder a Remiendos seleccionado.");
+  return found.map(service => withServiceQuantity(service, quantities[service.id] ?? 1));
 }
 export const totalDuration = (services: Pick<Service, "durationMin">[]) =>
   services.reduce((sum, s) => sum + s.durationMin, 0);
 export const totalBase = (services: Pick<Service, "baseCOP">[]) =>
   services.reduce((sum, s) => sum + s.baseCOP, 0);
-export function snapshot(services: Service[]): ServiceLine[] {
+export function snapshot(services: (Service & { quantity?: number })[]): ServiceLine[] {
   return services.map((s) => ({
     id: randomUUID(),
     serviceId: s.id,
@@ -47,6 +51,7 @@ export function snapshot(services: Service[]): ServiceLine[] {
     baseCOP: s.baseCOP,
     durationMin: s.durationMin,
     employeeId: null,
+    ...(s.quantity !== undefined ? { quantity: s.quantity } : {}),
   }));
 }
 export function overlaps(a: number, b: number, c: number, d: number) {
@@ -137,11 +142,12 @@ export function slotsForDate(
   date: string,
   ids: string[],
   now: DateTime = DateTime.now(),
+  quantities: Record<string, number | undefined> = {},
 ): string[] {
   const day = DateTime.fromISO(date, { zone: ZONE });
   if (!day.isValid || day.toISODate() !== date)
     throw new AppError("DATE", "Selecciona una fecha válida.");
-  const minutes = totalDuration(selectServices(state, ids)),
+  const minutes = totalDuration(selectServices(state, ids, true, quantities)),
     slots: string[] = [];
   for (let minute = 0; minute < 1440; minute += state.settings.stepMin) {
     const iso = day.startOf("day").plus({ minutes: minute }).toISO()!;

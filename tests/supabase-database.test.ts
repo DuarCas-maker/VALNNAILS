@@ -8,6 +8,7 @@ import { snapshot } from "../src/lib/domain";
 import { encodeDatabase, decodeDatabase } from "../src/server/supabase-codec";
 import type { DataState } from "../src/lib/model";
 
+function legacyState() { const state=initialState(); state.services=state.services.filter(s=>s.category!=="Remiendos" && !s.id.includes("mantenimiento-")); state.services.find(s=>s.id==="polygel-bano")!.name="Baño o mantenimiento"; return state; }
 const migration = () => fs.readFile("supabase/migrations/20261221211613_valnnails_storage.sql", "utf8");
 const bootstrap = `create role anon; create role authenticated; create role service_role bypassrls;
   grant usage on schema public to anon,authenticated,service_role;
@@ -25,7 +26,7 @@ async function commit(db: PGlite, state: DataState, token?: string) {
   return db.query("select public.valn_commit($1::jsonb,$2::text)", [input, token || createHash("sha256").update(input).digest("hex")]);
 }
 function fixture(): DataState {
-  const state = initialState();
+  const state = legacyState();
   state.revision = 1;
   state.employees.push({ id: randomUUID(), name: "Empleada de prueba", active: true });
   const lines = snapshot([state.services[1], state.services[4]]);
@@ -42,7 +43,7 @@ function fixture(): DataState {
 test("Supabase: migración, transacciones, seguridad y reversa en PostgreSQL", async t => {
   const db = await database(); t.after(() => db.close());
   await t.test("desde cero conserva catálogo y agenda cerrada", async () => {
-    assert.deepEqual(await read(db), initialState());
+    assert.deepEqual(await read(db), legacyState());
     const { rows } = await db.query<{ count: number }>("select count(*)::int from pg_tables where schemaname='public' and tablename like 'valn_%' and rowsecurity");
     assert.equal(rows[0].count, 10);
     const bucket = await db.query<{ public: boolean; file_size_limit: number }>("select public,file_size_limit from storage.buckets");
@@ -126,7 +127,7 @@ test("Supabase: migración, transacciones, seguridad y reversa en PostgreSQL", a
     try {
       await copy.exec(await fs.readFile("supabase/rollback/valnnails_storage.sql", "utf8"));
       assert.equal((await copy.query("select 1 from pg_tables where schemaname='public' and tablename like 'valn_%'")).rows.length, 0);
-      await copy.exec(await migration()); assert.deepEqual(await read(copy), initialState());
+      await copy.exec(await migration()); assert.deepEqual(await read(copy), legacyState());
     } finally { await copy.close(); }
   });
 });

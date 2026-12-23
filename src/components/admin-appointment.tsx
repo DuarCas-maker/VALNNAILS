@@ -14,6 +14,8 @@ import { suggestedAppointmentStart } from "@/lib/calendar";
 import { PAST_APPOINTMENT_MESSAGE } from "@/lib/appointment-time";
 import { Dialog } from "./dialog";
 import type { SaveCommand } from "./admin-types";
+import { NailQuantity } from "./nail-quantity";
+import { withServiceQuantity, isNailQuantity } from "@/lib/service-quantity";
 export function AppointmentForm({
   state,
   appointment,
@@ -45,6 +47,7 @@ export function AppointmentForm({
     (appointment?.lines || []).map((l) => ({
       serviceId: l.serviceId,
       employeeId: l.employeeId,
+      quantity: l.quantity ?? 1,
     })),
   );
   const [global, setGlobal] = useState(false),
@@ -53,8 +56,8 @@ export function AppointmentForm({
     [error, setError] = useState("");
   const services = lines.map(
     (l) =>
-      appointment?.lines.find((old) => old.serviceId === l.serviceId) ||
-      state.services.find((s) => s.id === l.serviceId)!,
+      withServiceQuantity(appointment?.lines.find((old) => old.serviceId === l.serviceId) ||
+      state.services.find((s) => s.id === l.serviceId)!, isNailQuantity(l.quantity) ? l.quantity : 1),
   );
   const minutes = services.reduce((sum, s) => sum + s.durationMin, 0),
     total = services.reduce((sum, s) => sum + s.baseCOP, 0);
@@ -179,6 +182,7 @@ export function AppointmentForm({
                   {
                     serviceId: service.id,
                     employeeId: global ? employeeId : null,
+                    quantity: 1,
                   },
                 ]);
               }}
@@ -257,6 +261,7 @@ export function AppointmentForm({
                       {from.plus({ minutes: s.durationMin }).toFormat("HH:mm")}{" "}
                       · {money(s.baseCOP)}
                     </small>
+                    {s.category === "Remiendos" && <NailQuantity value={line.quantity} onChange={quantity => setLines(lines.map((l,i) => i === index ? {...l,quantity} : l))} />}
                   </div>
                   {!global && (
                     <label className="field">

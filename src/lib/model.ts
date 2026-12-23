@@ -7,6 +7,7 @@ export const CATEGORIES = [
   "Tradicional",
   "Ondulado de pestañas",
   "Depilación",
+  "Remiendos",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 export interface Service {
@@ -55,6 +56,7 @@ export interface ServiceLine {
   baseCOP: number;
   durationMin: number;
   employeeId: string | null;
+  quantity?: number;
 }
 export interface Appointment {
   id: string;

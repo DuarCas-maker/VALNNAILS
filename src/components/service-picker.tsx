@@ -6,15 +6,21 @@ import { CATEGORIES, type Category, type Service } from "@/lib/model";
 import { duration, money, priceRange } from "@/lib/format";
 import { servicePresentation } from "@/lib/service-presentation";
 import { Dialog } from "./dialog";
+import { NailQuantity } from "./nail-quantity";
+import { isNailQuantity, withServiceQuantity, quantityName } from "@/lib/service-quantity";
 
 export function ServicePicker({
   services,
   value,
   onChange,
+  quantity,
+  onQuantityChange,
 }: {
   services: Service[];
   value: string[];
   onChange: (value: string[]) => void;
+  quantity: number;
+  onQuantityChange: (value: number) => void;
 }) {
   const [open, setOpen] = useState<Category | null>(null);
   const id = useId();
@@ -56,7 +62,10 @@ export function ServicePicker({
               aria-label={category}
               aria-describedby={captionId}
               aria-haspopup="dialog"
-              onClick={() => setOpen(category)}
+              onClick={() => {
+                setOpen(category);
+                if (category === "Remiendos" && !chosen.length) onChange([...value, available[0].id]);
+              }}
             >
               <span className="service-card-photo">
                 <Image
@@ -77,7 +86,7 @@ export function ServicePicker({
                 <strong>{category}</strong>
                 <span className="service-card-caption" id={captionId}>
                   {chosen.length
-                    ? chosen.map((s) => s.name).join(" · ")
+                    ? category === "Remiendos" ? quantityName(chosen[0],quantity) : chosen.map((s) => s.name).join(" · ")
                     : "Desde " + money(Math.min(...available.map((s) => s.baseCOP)))}
                 </span>
                 <ArrowUpRight size={16} className="service-card-arrow" aria-hidden="true" />
@@ -92,7 +101,10 @@ export function ServicePicker({
             <p className="service-dialog-description">
               {servicePresentation[open].description}
             </p>
-            <fieldset className="service-options">
+            {open === "Remiendos" ? <>
+              <NailQuantity value={quantity} onChange={onQuantityChange} />
+              <p className="repair-estimate">Total estimado: <strong>{priceRange(withServiceQuantity(options[0], isNailQuantity(quantity) ? quantity : 1).baseCOP)}</strong> · {duration(options[0].durationMin * (isNailQuantity(quantity) ? quantity : 1))}</p>
+            </> : <fieldset className="service-options">
               <legend>{open === "Depilación" ? "Selecciona tus zonas" : "Selecciona una opción"}</legend>
               {options.map((service) => {
                 const checked = value.includes(service.id);
@@ -118,7 +130,7 @@ export function ServicePicker({
                   </label>
                 );
               })}
-            </fieldset>
+            </fieldset>}
             <p className="price-note">Precios orientativos · El valor final puede incluir extras.</p>
             <div className="modal-actions">
               {selected.length > 0 && (
@@ -135,6 +147,7 @@ export function ServicePicker({
               <button
                 type="button"
                 className="button"
+                disabled={open === "Remiendos" && !isNailQuantity(quantity)}
                 onClick={(event) => event.currentTarget.closest("dialog")?.close()}
               >
                 Listo <Check size={16} />

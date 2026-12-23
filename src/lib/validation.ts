@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { CATEGORIES } from "./model";
+import { colombianPhone } from "./phone";
+const quantity = z.number().int().min(1).max(20);
+export const quantitiesSchema = z.object({ remiendos: quantity.optional() }).strict();
 const amount = z.number().int().min(0).max(1_000_000_000);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const range = z
@@ -21,12 +24,20 @@ const phone = z
         "Escribe un WhatsApp válido con indicativo de país.",
       ),
   );
+const publicPhone = z.string().trim().transform((value, context) => {
+  const normalized = colombianPhone(value);
+  if (normalized) return normalized;
+  if (value.startsWith("+") && !value.startsWith("+57")) return value;
+  context.addIssue({ code: "custom", message: "Escribe los 10 dígitos de tu número de WhatsApp, sin indicativo de país." });
+  return z.NEVER;
+}).pipe(phone);
 export const bookingSchema = z
   .object({
     key: z.string().uuid(),
     name: z.string().trim().min(2).max(100),
-    phone,
+    phone: publicPhone,
     services: z.array(z.string().min(1).max(80)).min(1).max(17),
+    quantities: quantitiesSchema.optional(),
     start: z.iso.datetime({ offset: true }),
     depositCOP: amount.default(0),
     consent: z.literal(true),
@@ -106,6 +117,7 @@ export const recordSchema = z
             baseCOP: amount.optional(),
             extraCOP: amount,
             employeeId: z.string().nullable(),
+            quantity: quantity.optional(),
           })
           .strict(),
       )
@@ -119,7 +131,7 @@ const commands = [
     type: z.literal("appointment"), id: z.string().optional(), key: z.uuid(),
     name: z.string().trim().min(2).max(100), phone,
     start: z.iso.datetime({ offset: true }),
-    lines: z.array(z.object({ serviceId: z.string().min(1).max(80), employeeId: z.string().nullable() }).strict()).min(1).max(17),
+    lines: z.array(z.object({ serviceId: z.string().min(1).max(80), employeeId: z.string().nullable(), quantity: quantity.optional() }).strict()).min(1).max(17),
     reason: z.string().trim().min(3).max(300),
   }).strict(),
   z.object({ type: z.literal("assign-all"), appointmentId: z.string(), employeeId: z.string().nullable() }).strict(),

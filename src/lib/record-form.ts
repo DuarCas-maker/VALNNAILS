@@ -10,6 +10,7 @@ export type RecordFormDraft = {
     employeeId: string | null;
     extraCOP: number;
     baseCOP?: number;
+    quantity?: number;
   }[];
   collectedCOP: number;
   reason: string;
@@ -50,6 +51,7 @@ export function validateRecordBlock(
       field = "line-" + String(path[1]) + "-" + String(path[2]);
       message = path[2] === "extraCOP"
         ? "El extra debe ser un valor entero entre $0 y $1.000.000.000."
+        : path[2] === "quantity" ? "Ingresa un número entero entre 1 y 20 uñas."
         : "Revisa el servicio y el empleado seleccionado.";
     }
   } else {

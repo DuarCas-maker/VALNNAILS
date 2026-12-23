@@ -1,7 +1,9 @@
 import { CATEGORIES, type DataState, type Service } from "./model";
 const definitions: [number, string, string, number, number][] = [
-  [0, "polygel-bano", "Baño o mantenimiento", 100000, 150],
+  [0, "polygel-bano", "Baño", 100000, 150],
+  [0, "polygel-mantenimiento-bano", "Mantenimiento de baño", 80000, 150],
   [0, "polygel-montura", "Montura", 120000, 150],
+  [0, "polygel-mantenimiento-montura", "Mantenimiento montura", 100000, 150],
   [1, "soft-mantenimiento", "Mantenimiento", 80000, 150],
   [1, "soft-montura", "Montura", 100000, 150],
   [2, "semi-manos", "Manos", 50000, 90],
@@ -17,6 +19,7 @@ const definitions: [number, string, string, number, number][] = [
   [6, "depilacion-piernas", "Piernas", 50000, 30],
   [6, "depilacion-axilas", "Axilas", 20000, 15],
   [6, "depilacion-bikini", "Bikini", 70000, 60],
+  [7, "remiendos", "Por uña", 10000, 10],
 ];
 export function initialCatalog(): Service[] {
   return definitions.map(([category, id, name, baseCOP, durationMin]) => ({

@@ -27,6 +27,7 @@ const columns = {
     "baseCOP",
     "durationMin",
     "employeeId",
+    "quantity",
   ],
   Abonos: [
     "id",
@@ -59,6 +60,7 @@ const columns = {
     "durationMin",
     "employeeId",
     "extraCOP",
+    "quantity",
   ],
   Bloqueos: ["id", "date", "start", "end", "label"],
   BloqueosGoogle: ["id", "start", "end"],
@@ -183,6 +185,7 @@ export function decodeTables(tables: Table[]): DataState {
       .filter((l) => l.appointmentId === row.id)
       .map(({ appointmentId, ...l }) => {
         void appointmentId;
+        if (!l.quantity) delete l.quantity;
         return { ...l, employeeId: l.employeeId || null };
       }),
   })) as unknown as DataState["appointments"];
@@ -199,6 +202,7 @@ export function decodeTables(tables: Table[]): DataState {
       .filter((l) => l.recordId === row.id)
       .map(({ recordId, ...l }) => {
         void recordId;
+        if (!l.quantity) delete l.quantity;
         return { ...l, employeeId: l.employeeId || null };
       }),
   })) as unknown as DataState["records"];

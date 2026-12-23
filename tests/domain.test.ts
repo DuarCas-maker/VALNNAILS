@@ -38,7 +38,7 @@ function appointment(id: string, at = start): Appointment {
 }
 test("catálogo: precios y tiempos confirmados", () => {
   const s = initialState(true);
-  assert.equal(s.services.length, 17);
+  assert.equal(s.services.length, 20);
   assert.equal(totalDuration(selectServices(s, ["semi-ambos"])), 180);
   assert.equal(totalDuration(selectServices(s, ["tradicional-ambos"])), 120);
   assert.equal(

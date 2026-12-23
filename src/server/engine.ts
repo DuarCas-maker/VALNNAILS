@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { initialState } from "@/lib/catalog";
 import { prepareAppointment, sameAppointment } from "@/lib/admin-appointment";
 import { validateAdminAppointmentStart } from "@/lib/appointment-time";
+import { withServiceQuantity } from "@/lib/service-quantity";
+import { upgradedCatalog, CATALOG_UPGRADE_ID } from "@/lib/catalog-upgrade";
 import {
   employeeConflicts,
   refreshConflicts,
@@ -83,6 +85,14 @@ export class Engine {
     try {
       await this.ensureReady();
       await this.recover();
+      const services = runtime().demo || process.env.NODE_ENV !== "development"
+        ? upgradedCatalog(this.state) : null;
+      if (services) {
+        const next = structuredClone(this.state);
+        next.services = services;
+        audit(next, "catálogo", CATALOG_UPGRADE_ID, "Polygel y Remiendos habilitados", this.state.services, services, "Sistema");
+        await this.commit(next);
+      }
     } catch {
       this.connected = false;
       this.error = runtime().storageProvider === "supabase"
@@ -277,6 +287,7 @@ export class Engine {
       name: string;
       phone: string;
       services: string[];
+      quantities?: Record<string, number | undefined>;
       start: string;
       depositCOP: number;
     },
@@ -296,8 +307,9 @@ export class Engine {
             .reduce((sum, p) => sum + p.amountCOP, 0) !== input.depositCOP ||
           DateTime.fromISO(existing.start).toMillis() !==
             DateTime.fromISO(input.start).toMillis() ||
-          JSON.stringify(existing.lines.map((l) => l.serviceId)) !==
-            JSON.stringify(input.services)
+          JSON.stringify(existing.lines.map((l) => [l.serviceId, l.quantity ?? 1])) !==
+            JSON.stringify(input.services.map(id => [id, input.quantities?.[id] ?? 1])) ||
+          Object.keys(input.quantities || {}).some(id => id !== "remiendos" || !input.services.includes(id))
         )
           throw new AppError(
             "KEY_REUSED",
@@ -306,7 +318,7 @@ export class Engine {
           );
         return structuredClone(existing);
       }
-      const services = selectServices(this.state, input.services),
+      const services = selectServices(this.state, input.services, true, input.quantities),
         minutes = totalDuration(services),
         problems = slotProblems(this.state, input.start, minutes);
       if (problems.length)
@@ -618,7 +630,7 @@ export class Engine {
               if (input.employeeId !== previous?.employeeId)
                 employee(input.employeeId);
               return {
-                ...(previous || snapshot([s])[0]),
+                ...withServiceQuantity(previous || snapshot([s])[0], input.quantity ?? previous?.quantity ?? 1),
                 employeeId: input.employeeId,
                 extraCOP: input.extraCOP,
               };

@@ -363,3 +363,45 @@ test("mover fuera de horario respeta cruces de empleadas y bloqueos sin cambiar 
     assert.equal(f.calendar.get(item.id)!.start, item.start);
   } finally { await cleanup(f.dir); }
 });
+
+test("Remiendos mantiene cantidad al reservar, reintentar, editar y registrar el servicio", async () => {
+  const f=await fixture();
+  try {
+    const input={...f.input(),services:["remiendos"],quantities:{remiendos:3}};
+    const item=await f.engine.book(input);
+    assert.equal(item.lines[0].baseCOP,30000); assert.equal(item.lines[0].durationMin,30);
+    assert.equal((await f.engine.book(input)).id,item.id);
+    await assert.rejects(f.engine.book({...input,quantities:{remiendos:5}}),/nueva reserva/);
+    assert.equal(f.calendar.size,1);
+    let next=(await f.engine.view()).state;
+    next=await f.engine.command(next.revision,{type:"appointment",id:item.id,key:item.key,name:item.name,phone:item.phone,start:item.start,lines:[{serviceId:"remiendos",employeeId:null,quantity:5}],reason:"Ajustar uñas"},"admin@example.invalid");
+    assert.equal(f.calendar.get(item.id)!.lines[0].quantity,5);
+    next=await f.engine.command(next.revision,{type:"record",record:{appointmentId:item.id,name:item.name,phone:item.phone,date:item.start.slice(0,10),collectedCOP:0,lines:[{serviceId:"remiendos",quantity:4,employeeId:null,extraCOP:5000}],reason:"Uñas atendidas"}},"admin@example.invalid");
+    assert.equal(next.records[0].lines[0].baseCOP,40000);
+    assert.equal(next.records[0].lines[0].quantity,4);
+    assert.equal(next.records[0].lines[0].extraCOP,5000);
+  } finally { await cleanup(f.dir); }
+});
+
+test("upgrade de catálogo usa diario recuperable y no reescribe precios otra vez", async () => {
+  const f=await fixture();
+  try {
+    const state=f.state();
+    state.services=state.services.filter(s=>s.category!=="Remiendos" && !s.id.includes("mantenimiento-"));
+    state.services.find(s=>s.id==="polygel-bano")!.baseCOP=90000;
+    f.fail();
+    await new Engine(f.port,f.journal).initialize();
+    const recovered=await new Engine(f.port,f.journal).initialize();
+    const upgraded=(await recovered.view()).state;
+    assert.equal(upgraded.services.length,20);
+    assert.equal(upgraded.services.find(s=>s.id==="polygel-bano")!.baseCOP,100000);
+    assert.equal(upgraded.audit.filter(a=>a.entityId==="polygel-remiendos-v1").length,1);
+    upgraded.services.find(s=>s.id==="remiendos")!.baseCOP=12000;
+    await recovered.command(upgraded.revision,{type:"catalog",service:upgraded.services.find(s=>s.id==="remiendos")!},"admin@example.invalid");
+    const again=await new Engine(f.port,f.journal).initialize();
+    const final=(await again.view()).state;
+    assert.equal(final.services.find(s=>s.id==="remiendos")!.baseCOP,12000);
+    assert.equal(final.audit.filter(a=>a.entityId==="polygel-remiendos-v1").length,1);
+    assert.equal(f.calendar.size,0);
+  } finally {await cleanup(f.dir);}
+});

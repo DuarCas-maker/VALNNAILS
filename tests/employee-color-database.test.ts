@@ -18,6 +18,7 @@ test("color: expansión con datos, cliente anterior, CHECK, RLS y reversa en cop
     ),
   );
   const state = initialState();
+  state.services=state.services.filter(s=>s.category!=="Remiendos" && !s.id.includes("mantenimiento-"));
   state.employees.push({
     id: "synthetic-employee",
     name: "Empleada sintética",
