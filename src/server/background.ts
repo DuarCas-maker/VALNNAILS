@@ -1,4 +1,5 @@
 import { engine } from "./engine";
+import { runNotifications } from "./notifications";
 const shared = globalThis as typeof globalThis & {
   agendaBackground?: ReturnType<typeof setInterval>;
 };
@@ -10,6 +11,7 @@ export function startBackground() {
     running = true;
     try {
       await (await engine()).sync();
+      await runNotifications();
     } catch {
       /* Visible integration status and durable journal are used instead of PII logs. */
     } finally {

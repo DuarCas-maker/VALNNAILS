@@ -27,6 +27,7 @@ export function runtime() {
   return {
     mode,
     demo: mode === "demo",
+    emailEnabled: process.env.EMAIL_ENABLED === "true",
     storageProvider: storage as StorageProvider,
     appUrl: url.origin,
     dataDir: path.resolve(process.env.DATA_DIR || ".data"),

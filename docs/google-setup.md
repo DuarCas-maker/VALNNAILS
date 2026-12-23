@@ -83,3 +83,7 @@ El proxy y las herramientas de observabilidad deben omitir las query strings del
 ## Compatibilidad anterior
 
 El proveedor google-sheets sigue disponible para instalaciones anteriores y mantiene los scopes Drive y las APIs Calendar/Sheets/Drive. El configurador nuevo selecciona supabase; no realiza migraciones de datos ni habilita automáticamente el almacenamiento remoto. No cambies el proveedor de una instalación con datos sin revisar su migración.
+
+## Correos opcionales
+
+Con EMAIL_ENABLED=true se solicita también https://www.googleapis.com/auth/gmail.send. Se reutiliza el cliente OAuth web existente; habilita Gmail API y vuelve a conectar Google para autorizar envío. Consulta [Configuración y operación de correos](correos.md).

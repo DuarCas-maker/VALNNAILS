@@ -13,6 +13,7 @@ import {
 } from "@/server/security";
 import { failure } from "@/server/http";
 import { AppError } from "@/lib/model";
+import { adminDestination } from "@/lib/admin-navigation";
 export async function GET(request: Request) {
   try {
     rateLimit(requestKey(request, "login"), 15);
@@ -29,14 +30,15 @@ export async function GET(request: Request) {
         await client.generateCodeVerifierAsync(),
       state = randomUUID(),
       token = await signToken(
-        { state, verifier: codeVerifier },
+        { state, verifier: codeVerifier,
+          returnTo: adminDestination(new URL(request.url).searchParams.get("returnTo")) },
         "oauth",
         "10m",
       );
     const url = client.generateAuthUrl({
       access_type: "offline",
       prompt: "consent",
-      scope: googleScopes(runtime().storageProvider),
+      scope: googleScopes(runtime().storageProvider, runtime().emailEnabled),
       state,
       code_challenge: codeChallenge,
       code_challenge_method: CodeChallengeMethod.S256,

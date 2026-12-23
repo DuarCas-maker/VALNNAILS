@@ -2706,3 +2706,12 @@ html:has(dialog[open]) { overflow: hidden; }
   .statistics-mode-selector button small { font-size: 10px; line-height: 1.4; }
   .statistics-mode-selector button svg { width: 19px; }
 }
+
+.notification-panel { grid-column: 1 / -1; }
+.notification-issues { list-style: none; margin: 18px 0 0; padding: 0; }
+.notification-issues li { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 16px 0; }
+.notification-issues small { display: block; color: var(--muted); }
+.notification-issues p { margin: 6px 0 0; }
+@media (max-width: 600px) {
+  .notification-issues li { align-items: stretch; flex-direction: column; }
+}

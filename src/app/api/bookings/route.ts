@@ -1,4 +1,6 @@
 import { bookingSchema } from "@/lib/validation";
+import { after } from "next/server";
+import { runNotifications } from "@/server/notifications";
 import { AppError } from "@/lib/model";
 import { engine } from "@/server/engine";
 import { json, failure } from "@/server/http";
@@ -40,6 +42,13 @@ export async function POST(request: Request) {
           ? await validateImage(file)
           : undefined,
       item = await (await engine()).book(input, receipt);
+    after(async () => {
+      try {
+        await runNotifications();
+      } catch {
+        // The durable queue is recovered by the background worker.
+      }
+    });
     return json(
       {
         id: item.id,

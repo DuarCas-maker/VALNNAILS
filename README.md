@@ -60,3 +60,5 @@ node scripts/smoke-production.mjs
 smoke.mjs necesita la demostración en ejecución y se niega a usar un servidor real; crea solo registros ficticios. smoke-production.mjs necesita un build previo, arranca un proceso standalone aislado y comprueba que el modo real sin configurar queda cerrado. No se ha realizado push, publicación ni modificación de infraestructura.
 
 # VALNNAILS
+
+- [Correos de confirmación y resumen diario: Gmail y activación](docs/correos.md)

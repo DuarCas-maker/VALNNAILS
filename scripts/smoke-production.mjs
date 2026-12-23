@@ -62,8 +62,15 @@ try {
   const info = await (await fetch(origin + "/api/public")).json();
   assert.equal(info.demo, false);
   assert.equal(info.available, false);
-  assert.equal(info.services.length, 17);
+  assert.equal(info.services.length, 20);
   assert.equal((await fetch(origin + "/api/admin")).status, 401);
+  assert.equal((await fetch(origin + "/api/admin/notifications")).status, 401);
+  assert.equal((await fetch(origin + "/api/admin/notifications", {
+    method: "POST", headers: { origin: declaredOrigin, "Content-Type": "application/json" }, body: "{}",
+  })).status, 401);
+  assert.equal((await fetch(origin + "/api/admin/notifications", {
+    method: "POST", headers: { origin: "https://other.invalid", "Content-Type": "application/json" }, body: "{}",
+  })).status, 403);
   assert.equal(
     (
       await fetch(origin + "/api/auth/demo", {
@@ -75,7 +82,7 @@ try {
   );
   assert.equal((await fetch(origin + "/")).status, 200);
   console.log(
-    "Standalone de producción: arranque, agenda cerrada, 17 servicios, permisos y demo deshabilitada verificados. Google no utilizado.",
+    "Standalone de producción: arranque, agenda cerrada, 20 servicios, sesión/origen de notificaciones y demo deshabilitada verificados. Google no utilizado.",
   );
 } finally {
   child.kill("SIGTERM");

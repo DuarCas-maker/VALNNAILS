@@ -30,9 +30,11 @@ import type { AdminCommand } from "@/lib/validation";
 import { runtime } from "./config";
 import { atomicJson, dataPath, readJson } from "./local-files";
 import { eventTime, provider, removeJournal, type Provider } from "./provider";
+import { enqueueBookingEmail } from "./mail-queue";
 type Effect =
   | { kind: "event"; appointment: Appointment }
   | { kind: "cancel"; id: string }
+  | { kind: "booking-email"; id: string }
   | { kind: "receipt"; id: string; mime: string; bytes: string };
 interface Journal {
   state: DataState;
@@ -69,6 +71,7 @@ export class Engine {
   constructor(
     private port: Provider,
     private journalPath: string = dataPath("journal.json"),
+    private enqueueEmail?: (appointmentId: string) => Promise<void>,
   ) {}
   private async ensureReady() {
     this.connected = await this.port.ready();
@@ -138,6 +141,7 @@ export class Engine {
     for (const effect of effects) {
       if (effect.kind === "event") await this.port.upsert(effect.appointment);
       if (effect.kind === "cancel") await this.port.cancel(effect.id);
+      if (effect.kind === "booking-email") await this.enqueueEmail?.(effect.id);
       if (effect.kind === "receipt")
         await this.port.upload({
           id: effect.id,
@@ -387,6 +391,8 @@ export class Engine {
         "Formulario público",
       );
       effects.push({ kind: "event", appointment: item });
+      if (runtime().emailEnabled && this.enqueueEmail)
+        effects.push({ kind: "booking-email", id });
       await this.commit(next, effects);
       return structuredClone(item);
     });
@@ -803,7 +809,7 @@ export async function engine(): Promise<Engine> {
         },
       });
       shared.agendaLeaseHealthy = true;
-      return new Engine(provider()).initialize();
+      return new Engine(provider(), dataPath("journal.json"), runtime().demo ? undefined : enqueueBookingEmail).initialize();
     })().catch((error) => {
       shared.agendaEngine = undefined;
       throw error;

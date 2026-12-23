@@ -23,8 +23,10 @@ export default function Privacy() {
         conservan un historial administrativo.
       </p>
       <p>
-        No enviamos correos ni mensajes automáticos por WhatsApp, ni procesamos
-        pagos en línea.
+        Enviamos al correo que indicas una confirmación de tu reserva mediante Gmail.
+        La administradora puede recibir un resumen de las atenciones, las próximas
+        citas y las citas pendientes de gestionar pago para organizar la agenda.
+        Los comprobantes permanecen privados y no se adjuntan a esos correos.
       </p>
       <Link className="button secondary" href="/">
         Volver a reservar

@@ -18,7 +18,7 @@ async function requestTime() {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; view?: string | string[] }>;
 }) {
   const session = await adminSession(),
     c = runtime(),
@@ -46,14 +46,14 @@ export default async function AdminPage({
                 Demostración local con datos ficticios. No utiliza tu cuenta de
                 Google.
               </p>
-              <form action="/api/auth/demo" method="post">
+              <form action={"/api/auth/demo" + (query.view === "checkout" ? "?returnTo=checkout" : "")} method="post">
                 <button className="button" type="submit">
                   Entrar a la demostración <ArrowRight size={18} />
                 </button>
               </form>
             </>
           ) : googleConfigured() ? (
-            <a className="button" href="/api/auth/google">
+            <a className="button" href={"/api/auth/google" + (query.view === "checkout" ? "?returnTo=checkout" : "")}>
               <span className="google-letter" aria-hidden="true">
                 G
               </span>{" "}
@@ -75,6 +75,7 @@ export default async function AdminPage({
     initialNow = await requestTime();
   return (
     <Admin
+      initialCheckoutOnly={query.view === "checkout"}
       initialNow={initialNow}
       initial={{
         ...view,

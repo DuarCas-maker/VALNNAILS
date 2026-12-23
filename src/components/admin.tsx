@@ -38,6 +38,7 @@ import { businessName } from "@/lib/branding";
 import { Brand } from "./brand";
 import { Dialog } from "./dialog";
 import { ReceiptDialog } from "./receipt-dialog";
+import { NotificationPanel } from "./notification-panel";
 import { NoticeContext } from "./notice-context";
 import { RecordDialog } from "./admin-record";
 import { AdminCalendar } from "./admin-calendar";
@@ -75,7 +76,7 @@ function subscribeMobile(change: () => void) {
   const media = window.matchMedia(mobileQuery); media.addEventListener("change", change);
   return () => media.removeEventListener("change", change);
 }
-export function Admin({ initial, initialNow }: { initial: AdminData; initialNow: number }) {
+export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { initial: AdminData; initialNow: number; initialCheckoutOnly?: boolean }) {
   const router = useRouter();
   const [now, setNow] = useState(initialNow);
   const mobile = useSyncExternalStore(subscribeMobile, () => window.matchMedia(mobileQuery).matches, () => false);
@@ -91,7 +92,7 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
     [search, setSearch] = useState(""),
     [filterDate, setFilterDate] = useState(""),
     [status, setStatus] = useState("upcoming"),
-    [checkoutOnly, setCheckoutOnly] = useState(false),
+    [checkoutOnly, setCheckoutOnly] = useState(initialCheckoutOnly),
     [catalogOpen, setCatalogOpen] = useState(false),
     [employeeOpen, setEmployeeOpen] = useState(false),
     [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
@@ -1286,6 +1287,7 @@ function Connections({
   const calendarCreated = !!data.connections?.calendarCreated;
   return (
     <div className="connections-layout">
+      <NotificationPanel appointments={data.state.appointments} />
       <section className="admin-panel">
         <span className="connection-symbol">
           <Link2 size={25} />

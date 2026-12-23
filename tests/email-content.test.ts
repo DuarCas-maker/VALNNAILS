@@ -1,0 +1,65 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildConfirmationEmail, buildDailyEmail, dailyEmailReport } from "../src/lib/email-content";
+import { initialState } from "../src/lib/catalog";
+import { ADMIN_CHECKOUT_PATH, adminDestination } from "../src/lib/admin-navigation";
+import { CALENDAR_SCOPE, GMAIL_SEND_SCOPE, googleScopes, hasRequiredGoogleScopes } from "../src/lib/google-scopes";
+import { EMAIL_PREVIEW_NOW as now, emailAppointment, emailPreviewState } from "./fixtures/email-preview";
+
+test("correos: resumen usa fechas Colombia, activas sin reserva y el selector real de confirmar pago", () => {
+  const state = emailPreviewState(), before = structuredClone(state);
+  const report = dailyEmailReport(state, now);
+  assert.equal(report.today, "2026-12-23"); assert.equal(report.tomorrow, "2026-12-24");
+  assert.deepEqual(report.records.map(r => r.id), ["hoy", "sin-cita"]);
+  assert.deepEqual(report.appointments.map(a => a.id), ["mañana-temprano", "mañana-tarde"]);
+  assert.deepEqual(new Set(report.checkout.map(a => a.id)), new Set(["pasada", "hoy"]));
+  assert.deepEqual(report.totals, { services: 2, valueCOP: 100000, collectedCOP: 60000, balanceCOP: 40000 });
+  assert.deepEqual(state, before);
+  const email = buildDailyEmail(state, now, "https://agenda.example.test")!;
+  assert(email.html.includes("https://agenda.example.test" + ADMIN_CHECKOUT_PATH));
+  assert(email.text.includes("pasada")); assert(email.text.includes("2026"));
+  assert(!email.html.includes("+573000000000")); assert(!email.html.includes("clienta@example.test"));
+  assert(!email.html.includes("private-receipt")); assert(!email.text.includes("Anulada"));
+});
+test("correos: totales históricos, uñas ya incluidas, abonos solo verificados y excedentes", () => {
+  const state = emailPreviewState(), record = state.records[0];
+  state.records = [record]; record.appointmentId = "linked";
+  record.lines = [{ ...record.lines[0], category: "Remiendos", quantity: 5, baseCOP: 50000, extraCOP: 10000 }];
+  record.collectedCOP = 40000;
+  const base = state.payments[0];
+  state.payments = [{ ...base, id: "verified", status: "verified", recordId: record.id, appointmentId: "linked", amountCOP: 30000 },
+    { ...base, id: "ignored", recordId: record.id, appointmentId: "linked", amountCOP: 50000 }];
+  assert.deepEqual(dailyEmailReport(state, now).totals, { services: 1, valueCOP: 60000, collectedCOP: 70000, balanceCOP: 0 });
+});
+test("correos: vacíos y cambio de año respetan día local incluso con timestamps UTC", () => {
+  const state = initialState();
+  assert.equal(buildDailyEmail(state, now, "https://agenda.example.test"), null);
+  state.appointments = [emailAppointment("UTC-colombia", "2027-01-01T02:00:00Z"),
+    emailAppointment("mañana", "2027-01-01T15:00:00Z")];
+  const report = dailyEmailReport(state, Date.parse("2027-01-01T01:00:00Z"));
+  assert.equal(report.today, "2026-12-31"); assert.equal(report.tomorrow, "2027-01-01");
+  assert.deepEqual(report.appointments.map(a => a.id), ["mañana"]);
+});
+test("correos: confirmación distingue pendiente, verificado, rechazado y sin abono; escapa HTML", () => {
+  const state = emailPreviewState(), item = state.appointments.find(a => a.id === "mañana-temprano")!;
+  item.name = 'María <img src=x onerror="alert(1)"> & Ana';
+  item.lines[0].name = "Manos <script>";
+  const pending = buildConfirmationEmail(item, state.payments, "VALNNAILS");
+  assert.match(pending.text, /Abono pendiente de revisión/);
+  assert(!pending.text.includes("Abono verificado")); assert(!pending.html.includes("<img"));
+  assert(pending.html.includes("&lt;script&gt;")); assert(pending.html.includes("María"));
+  assert(!pending.html.includes("private-receipt"));
+  assert.match(buildConfirmationEmail(item, []).text, /No registraste un abono/);
+  assert.match(buildConfirmationEmail(item, [{ ...state.payments[0], status: "verified" }]).text, /Abono verificado/);
+  assert.match(buildConfirmationEmail(item, [{ ...state.payments[0], status: "rejected" }]).text, /Abono rechazado/);
+  assert.throws(() => buildDailyEmail(state, now, "javascript:alert(1)"), /EMAIL_URL/);
+});
+test("correos: OAuth opcional solo añade gmail.send y el destino administrativo es cerrado", () => {
+  assert(!googleScopes("supabase").includes(GMAIL_SEND_SCOPE));
+  const scopes = googleScopes("supabase", true);
+  assert(scopes.includes(GMAIL_SEND_SCOPE)); assert.equal(scopes.length, 5);
+  assert(hasRequiredGoogleScopes(CALENDAR_SCOPE, "supabase"));
+  assert.equal(adminDestination("checkout"), ADMIN_CHECKOUT_PATH);
+  for (const value of [undefined, "https://evil.example", "//evil.example", ["checkout"], "/admin?view=checkout"])
+    assert.equal(adminDestination(value), "/admin");
+});

@@ -15,6 +15,7 @@ services:
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?Configura la clave de cifrado}
       DATA_DIR: /data
       START_BACKGROUND_JOBS: "true"
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
       NEXT_TELEMETRY_DISABLED: "1"
     expose:
       - "3000"

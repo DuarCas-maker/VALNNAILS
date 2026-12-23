@@ -1,0 +1,77 @@
+# Verificación — Correos
+
+STRICT · 2026-12-23 · implementación local sobre árbol con cambios previos preservados. Base Git `3686865`; no se creó commit ni se publicó.
+
+## Línea base
+
+`npm test`: 141 pruebas correctas, cero fallos (antes de implementar).
+
+## Matriz de trazabilidad
+
+| FR / AC | Tareas | Evidencia local | Resultado |
+|---|---|---|---|
+| FR-001 / AC-001 | T-002, T-003 | `email-content.test.ts`, `mail-engine.test.ts`, `mail-worker.test.ts`: contenido, abonos, reserva repetida y recuperación del diario | ✅ |
+| FR-002 / AC-002 | T-002, T-003 | `mail-worker.test.ts`: antes/después de 20:00 Colombia, resumen único, reinicio, vacíos y caducidad; fechas de cambio de año en reporte | ✅ |
+| FR-003 / AC-003 | T-002 | `email-content.test.ts`: atenciones activas sin reserva, anuladas excluidas, snapshots, extras, cobros verificados, uñas y excedentes | ✅ |
+| FR-004 / AC-004 | T-002 | `email-content.test.ts`: agenda mañana ordenada y selección idéntica al filtro de confirmar pago de cualquier fecha | ✅ |
+| FR-005 / AC-005 | T-004 | `mail-oauth.test.ts`, selector/destino puro, smoke HTTP y navegador: login demo conserva filtro; destino externo se descarta | ✅ local; login real pendiente |
+| FR-006 / AC-006 | T-003, T-005 | `mail-oauth.test.ts`, `mail-storage.test.ts` y smoke demo con EMAIL_ENABLED=true: scope mínimo opcional, estado autorizado sin red y demo sin envíos | ✅ local; OAuth/Gmail reales pendientes |
+| FR-007 / AC-007 | T-003, T-005 | tests de worker/Engine/Storage: concurrencia, límite de cinco, 429, cinco intentos, timeout, reinicio en sending, revisión obligatoria, fallo de persistencia posterior al envío y cola cifrada en disco | ✅ |
+| FR-008 / AC-008 | T-002, T-005 | `gmail.test.ts`, `email-content.test.ts`, vistas HTML en navegador y lectura por AX | ✅ navegador/contrato; clientes de correo reales pendientes |
+
+## Comandos ejecutados
+
+| Comando | Resultado |
+|---|---|
+| `npm run check` | ✅ exit 0: ESLint, TypeScript, **160/160 pruebas** y build Next.js de producción |
+| `node scripts/smoke-email-notifications.mjs http://127.0.0.1:3111` | ✅ **24 comprobaciones HTTP**: sesión/origen, filtro, login demo, destino externo rechazado, privacidad y demo sin cola/Gmail |
+| `node scripts/smoke-booking-email.mjs http://127.0.0.1:3111` | ✅ **29 comprobaciones HTTP** de regresión: correo obligatorio público, normalización, duplicados y persistencia interna |
+| `node scripts/smoke-production.mjs` | ✅ standalone aislado del build final: agenda cerrada, 20 servicios actuales, endpoints administrativos protegidos y demo deshabilitada; Google no utilizado |
+| `npm run preview:emails -- --serve` | ✅ dos HTML y alternativas de texto con datos sintéticos en `artifacts/email-notifications/` |
+| `git diff --check` | ✅ exit 0 con la configuración Git existente; avisos de conversión LF/CRLF, sin errores de whitespace |
+
+Runtime observado: Windows, Node v26.15.0, npm, Next.js 16.5.3. Pruebas de PostgreSQL existentes usan PGlite; sin migraciones remotas.
+
+### Fallos encontrados y resueltos
+
+El primer typecheck detectó el prop `locked` en Dialog; se corrigió a su prop existente `preventClose`. El primer smoke standalone falló por `20 !== 17`: la expectativa de catálogo era anterior a los cambios ya confirmados en `HEAD`. Se verificaron catálogo e historial, se actualizó la expectativa y se ampliaron las barreras de notificaciones; el smoke final pasa. No se modificó el catálogo.
+
+Una comprobación auxiliar con `git -c core.autocrlf=false diff --check` detectó CRLF como whitespace en `database.types.ts` y `tsconfig.json`, ambos con cambios previos fuera de esta entrega. Se conservaron. La comprobación canónica con la configuración del repositorio (`git diff --check`) pasa.
+
+## Revisión visual y teclado
+
+Se abrió el servidor local de vistas previas y la demo aislada con `computer-use`. Se observaron **ambas plantillas y Conexiones a anchos CSS reales 360, 768 y 1280 px**, calibrando el ajuste de viewport con `innerWidth`. No hubo desbordamiento horizontal; el ancho del documento fue menor o igual al viewport.
+
+La confirmación muestra fecha/hora, servicios, rango de precio y abono pendiente. El resumen muestra las tres secciones, indicadores y Gestionar. Tab enfocó Gestionar con foco visible. En la demo se abrió `/admin?view=checkout` sin sesión, se ingresó y se observó el filtro activo y su estado vacío. En Conexiones se vio «Demostración · sin envíos»; Actualizar por Enter pasó por deshabilitado/cargando y volvió disponible. Sin errores de consola observados. Se restauró el viewport al terminar.
+
+No se guardaron capturas en disco; la evidencia visual son las observaciones de herramientas y las vistas HTML regenerables. El cuadro de reenvío incierto y errores de red no se revisaron visualmente con incidencias reales; sus reglas de reintento y rechazo tienen pruebas de servidor.
+
+## Revisión de código y seguridad
+
+Revisión con `safe-code-review`: sesión/origen y tamaño de body del endpoint; separación de cola y reserva; ausencia de secretos/PII en registros; HTML escapado, headers MIME sin inyección; clave de trabajo única; persistencia de sending antes del POST y resultado incierto tras una interrupción; configuración apagada por defecto; permisos Gmail opcionales; conservación de destinos OAuth firmados y restringidos. No quedan hallazgos bloqueantes confirmados en el alcance local revisado.
+
+G0–G5 completos para implementación local. G6 pendiente: no hay autorización de publicación en esta entrega.
+
+## Archivos de la entrega
+
+- Contenido y contratos: `src/lib/email-content.ts`, `admin-navigation.ts`, `notification-status.ts`, `google-scopes.ts`.
+- Entrega y persistencia: `src/server/gmail.ts`, `mail-queue.ts`, `notifications.ts`; integración en `engine.ts`, `background.ts`, `config.ts` y `src/app/api/bookings/route.ts`.
+- Administración: nuevo `src/app/api/admin/notifications/route.ts`, `src/components/notification-panel.tsx`; ajustes de Admin, su página y las rutas Google/callback/demo.
+- Presentación: CSS del panel y texto de Privacidad.
+- Operación: `.env.example`, `compose.yaml`, script npm de vistas previas, `scripts/preview-emails.ts`, `scripts/smoke-email-notifications.mjs` y actualización de `smoke-production.mjs`.
+- Pruebas: seis archivos `email-content`, `gmail`, `mail-engine`, `mail-oauth`, `mail-storage`, `mail-worker` y fixture sintético `email-preview.ts`.
+- Documentación: `docs/correos.md`, enlace en README y Google setup, y los artefactos de esta carpeta. No se alteran los demás cambios previos para otras funcionalidades.
+
+## No ejecutado
+
+- Gmail real: usuario informa API habilitada; consentimiento OAuth, reconexión y recepción en buzón no ejecutados. Falta activar la versión publicada con destinatario controlado.
+- Login por contraseña real y callback OAuth contra Google: no se usan credenciales de usuario durante esta entrega. Se probó inicio OAuth sin red, destino firmado y login demo; contraseña conserva el `router.refresh` de la URL actual.
+- Renderizado en Gmail/Outlook reales: las plantillas se observaron en navegador, no en clientes de correo.
+- Producción: no se ha solicitado despliegue.
+- Migración: no aplica, no cambia el esquema.
+
+## Riesgos y siguiente paso
+
+Mantener volumen y clave; una restauración antigua necesita reconciliar los correos ya enviados. Gmail no garantiza deduplicación por Message-ID: ante resultados ambiguos se exige revisión antes de reintentar. Rechazos recuperables siguen el límite de intentos documentado. El servidor debe mantener una instancia y START_BACKGROUND_JOBS=true para resumen/reintentos.
+
+Siguiente paso: publicar cuando se autorice y seguir `rollout.md` / `docs/correos.md` para activar EMAIL_ENABLED, volver a conectar Google con gmail.send y verificar recepción real.
