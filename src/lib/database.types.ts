@@ -16,7 +16,6 @@ export type Database = {
     Tables: {
       valn_appointment_lines: {
         Row: {
-          quantity: number | null
           appointment_id: string
           base_cop: number
           category: string
@@ -25,11 +24,11 @@ export type Database = {
           id: string
           name: string
           position: number
+          quantity: number | null
           service_id: string
         }
         ComputedFields: never
         Insert: {
-          quantity?: number | null
           appointment_id: string
           base_cop: number
           category: string
@@ -38,10 +37,10 @@ export type Database = {
           id: string
           name: string
           position: number
+          quantity?: number | null
           service_id: string
         }
         Update: {
-          quantity?: number | null
           appointment_id?: string
           base_cop?: number
           category?: string
@@ -50,6 +49,7 @@ export type Database = {
           id?: string
           name?: string
           position?: number
+          quantity?: number | null
           service_id?: string
         }
         Relationships: [
@@ -291,7 +291,6 @@ export type Database = {
       }
       valn_record_lines: {
         Row: {
-          quantity: number | null
           base_cop: number
           category: string
           duration_min: number
@@ -300,13 +299,13 @@ export type Database = {
           id: string
           name: string
           position: number
+          quantity: number | null
           record_id: string
           service_id: string
           total_cop: number | null
         }
         ComputedFields: never
         Insert: {
-          quantity?: number | null
           base_cop: number
           category: string
           duration_min: number
@@ -315,12 +314,12 @@ export type Database = {
           id: string
           name: string
           position: number
+          quantity?: number | null
           record_id: string
           service_id: string
           total_cop?: never
         }
         Update: {
-          quantity?: number | null
           base_cop?: number
           category?: string
           duration_min?: number
@@ -329,6 +328,7 @@ export type Database = {
           id?: string
           name?: string
           position?: number
+          quantity?: number | null
           record_id?: string
           service_id?: string
           total_cop?: never

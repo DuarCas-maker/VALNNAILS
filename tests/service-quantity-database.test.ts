@@ -8,7 +8,7 @@ import { encodeDatabase, decodeDatabase } from "../src/server/supabase-codec";
 import { prepareAppointment } from "../src/lib/admin-appointment";
 import { DateTime } from "luxon";
 
-const file = "20261223000000_service_quantity.sql";
+const file = "20261223005228_service_quantity.sql";
 async function setup() {
   const db = new PGlite();
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls; grant usage on schema public to anon,authenticated,service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);");

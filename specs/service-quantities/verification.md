@@ -14,7 +14,7 @@ STRICT, rama feat/service-quantities, 2026-12-22. Línea base: `npx tsx --test t
 - `npm run check` → **exit 0**, ESLint y TypeScript correctos, **105/105 tests** sin skips, build Next 16.5.3 webpack correcto.
 - Migración probada desde base + color, con líneas históricas y RPC anterior; catálogo nuevo no se inserta por SQL de esquema, lo aplica Engine en su commit normal.
 - Reversa segura probada: rechaza con cantidad >1 o catálogo Remiendos; funciona en copia sin datos nuevos y permite reaplicar. Constraint de categorías ampliada solo para Remiendos, grants/RLS conservados.
-- Tipos database.types.ts alineados con las dos columnas SQL locales. Regeneración con herramienta remota pendiente de aplicar la migración autorizada; no se simuló un resultado del generador remoto.
+- Tipos database.types.ts inicialmente alineados con SQL local y luego regenerados desde Supabase tras aplicar la migración autorizada 20261223005228. Cambios de orden de campos, sin cambio de tipos respecto a lo probado. Se alinearon nombres de migración/reversa y referencias de tests con el ledger remoto; cuatro pruebas de migración/integración y typecheck pasan después.
 - Revisión `safe-code-review`, modo revisión: llamadores de selección/snapshots, cálculos, idempotencia, histórico, codecs, permisos, RPC y formularios. Se corrigieron etiquetas de cantidad de registro y se restringió el upgrade automático a producción/demo (omitido en desarrollo real). Sin bloqueantes pendientes dentro del alcance. Catálogo se actualiza tras recuperar diario y no reinicia posteriores tarifas editadas.
 
 ## Evidencia visual y funcional
@@ -37,4 +37,4 @@ Servidor demo detenido al terminar. tsconfig y next-env se restauran a su conten
 
 ## Límites y publicación
 
-Producción no modificada para este requerimiento: no se ejecutó migración ni push/despliegue. No se crearon citas, pagos o eventos reales. Persistencia probada en PostgreSQL local PGlite y demo; Calendar comprobado con Provider simulado y contrato de contenido existente. Backup real nuevo y smoke de producción se harán después de la autorización específica. Preservados todos los cambios documentales ajenos al requerimiento.
+Usuario autorizó migración y publicación. Respaldo nuevo y restauración verificados; expansión aplicada en Supabase como 20261223005228. Históricos conservados exactamente por huellas: 19 citas/33 líneas, 4 registros/12 líneas y 6 pagos; revisión continúa en 66. No se crearon citas, pagos o eventos reales. Calendar comprobado con Provider simulado y contrato de contenido existente. Falta confirmar el despliegue del código y el smoke final. Preservados todos los cambios documentales ajenos al requerimiento.
