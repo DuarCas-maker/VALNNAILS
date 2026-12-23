@@ -1,4 +1,5 @@
 import { CATEGORIES, type DataState, type Service } from "./model";
+import { catalogCategories } from "./catalog-rules";
 const definitions: [number, string, string, number, number][] = [
   [0, "polygel-bano", "Baño", 100000, 150],
   [0, "polygel-mantenimiento-bano", "Mantenimiento de baño", 80000, 150],
@@ -50,6 +51,7 @@ export function initialState(demo = false): DataState {
       blocks: [],
     },
     services: initialCatalog(),
+    categories: catalogCategories({ services: [] }),
     employees: demo
       ? [
           { id: "profesional-demo-1", name: "Profesional 1", active: true },

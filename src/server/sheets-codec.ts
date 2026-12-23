@@ -3,7 +3,7 @@ import { initialState } from "@/lib/catalog";
 export type Cell = string | number | boolean;
 export type Table = { title: string; rows: Cell[][] };
 const columns = {
-  Catalogo: ["id", "category", "name", "baseCOP", "durationMin", "active"],
+  Catalogo: ["id", "category", "name", "baseCOP", "durationMin", "active", "unit"],
   Empleados: ["id", "name", "active", "color"],
   Citas: [
     "id",
@@ -29,6 +29,7 @@ const columns = {
     "durationMin",
     "employeeId",
     "quantity",
+    "unit",
   ],
   Abonos: [
     "id",
@@ -62,6 +63,7 @@ const columns = {
     "employeeId",
     "extraCOP",
     "quantity",
+    "unit",
   ],
   Bloqueos: ["id", "date", "start", "end", "label"],
   BloqueosGoogle: ["id", "start", "end"],
@@ -87,7 +89,7 @@ function tab(title: string, keys: string[], objects: unknown[]): Table {
           const value = (obj as Record<string, unknown>)[k];
           return value === undefined || value === null
             ? ""
-            : Array.isArray(value)
+            : typeof value === "object"
               ? JSON.stringify(value)
               : (value as Cell);
         }),
@@ -144,6 +146,7 @@ export function encodeTables(state: DataState): Table[] {
         { key: "revision", value: state.revision },
         { key: "lastSyncAt", value: state.lastSyncAt || "" },
         { key: "syncError", value: state.syncError || "" },
+        { key: "categories", value: JSON.stringify(state.categories || []) },
       ],
     ),
   ];
@@ -174,6 +177,7 @@ export function decodeTables(tables: Table[]): DataState {
     "Bloqueos",
   ) as unknown as DataState["settings"]["blocks"];
   state.services = get("Catalogo") as unknown as DataState["services"];
+  if (meta.categories) state.categories = JSON.parse(String(meta.categories));
   state.employees = get("Empleados") as unknown as DataState["employees"];
   state.employees.forEach(e => { if (!e.color) delete e.color; });
   state.busy = get("BloqueosGoogle") as unknown as DataState["busy"];
@@ -235,5 +239,9 @@ export function decodeTables(tables: Table[]): DataState {
     )
   )
     throw new Error("INVALID_SHEET_DATA");
+  for (const item of [...state.services, ...state.appointments.flatMap(a => a.lines), ...state.records.flatMap(r => r.lines)]) {
+    const raw = (item as unknown as { unit?: unknown }).unit;
+    if (typeof raw === "string") { if (raw) item.unit = JSON.parse(raw); else delete item.unit; }
+  }
   return state;
 }

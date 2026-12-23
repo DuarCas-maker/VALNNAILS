@@ -118,3 +118,15 @@ test("un respaldo incompleto de comprobantes no publica un manifiesto válido", 
   await assert.rejects(backupSupabase({ read: async () => state, download: async () => { throw new Error("test download failure"); } }, async name => { saved.push(name); }));
   assert(!saved.includes("manifest.json"));
 });
+
+
+test("respaldo incluye fotos del catálogo y no publica manifiesto si falta una",async()=>{
+  const {initialState}=await import("../src/lib/catalog");const state=initialState();
+  const imageId=randomUUID();state.categories!.push({id:randomUUID(),name:"Catálogo QA",selection:"single",imageId});
+  const saved=new Map<string,unknown>();
+  await backupSupabase({read:async()=>state,download:async id=>{assert.equal(id,imageId);return {mime:"image/png",bytes:Buffer.from("QA")};}},async(name,value)=>{saved.set(name,value);});
+  assert(saved.has("catalog-images/"+imageId+".json"));assert(saved.has("manifest.json"));
+  const partial:string[]=[];
+  await assert.rejects(backupSupabase({read:async()=>state,download:async()=>{throw new Error("QA image unavailable");}},async name=>{partial.push(name);}));
+  assert(!partial.includes("manifest.json"));
+});

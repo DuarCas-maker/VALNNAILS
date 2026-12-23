@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { randomUUID } from "node:crypto";
 import { withServiceQuantity } from "./service-quantity";
+import { allowsMultiple, MAX_SELECTED_SERVICES } from "./catalog-rules";
 import {
   AppError,
   ZONE,
@@ -15,7 +16,7 @@ export function selectServices(
   active = true,
   quantities: Record<string, number | undefined> = {},
 ): (Service & { quantity?: number })[] {
-  if (!ids.length || ids.length > 17 || new Set(ids).size !== ids.length)
+  if (!ids.length || ids.length > MAX_SELECTED_SERVICES || new Set(ids).size !== ids.length)
     throw new AppError(
       "SERVICES",
       "Selecciona servicios válidos, sin repetir.",
@@ -30,12 +31,12 @@ export function selectServices(
     );
   const found = services as Service[],
     categories = found
-      .filter((s) => s.category !== "Depilación")
+      .filter((s) => !allowsMultiple(state, s.category))
       .map((s) => s.category);
   if (new Set(categories).size !== categories.length)
     throw new AppError("VARIANT", "Elige una sola opción por categoría.");
-  if (Object.keys(quantities).some(id => id !== "remiendos" || !ids.includes(id)))
-    throw new AppError("QUANTITY", "La cantidad debe corresponder a Remiendos seleccionado.");
+  if (Object.keys(quantities).some(id => !ids.includes(id)))
+    throw new AppError("QUANTITY", "La cantidad debe corresponder a un servicio seleccionado.");
   return found.map(service => withServiceQuantity(service, quantities[service.id] ?? 1));
 }
 export const totalDuration = (services: Pick<Service, "durationMin">[]) =>
@@ -52,6 +53,7 @@ export function snapshot(services: (Service & { quantity?: number })[]): Service
     durationMin: s.durationMin,
     employeeId: null,
     ...(s.quantity !== undefined ? { quantity: s.quantity } : {}),
+    ...(s.unit ? { unit: { ...s.unit } } : {}),
   }));
 }
 export function overlaps(a: number, b: number, c: number, d: number) {

@@ -18,7 +18,8 @@ import { Brand } from "./brand";
 import { ServicePicker } from "./service-picker";
 import { duration, priceRange, localDate, localTime } from "@/lib/format";
 import { ZONE, type PublicInfo } from "@/lib/model";
-import { withServiceQuantity, isNailQuantity } from "@/lib/service-quantity";
+import { withServiceQuantity } from "@/lib/service-quantity";
+import { serviceUnit, validServiceQuantity } from "@/lib/catalog-rules";
 import { nationalPhone, colombianPhone } from "@/lib/phone";
 import { emailSchema } from "@/lib/validation";
 type Confirmation = { id: string; start: string; end: string; status: string };
@@ -34,7 +35,7 @@ export function Booking({ info }: { info: PublicInfo }) {
     [busy, setBusy] = useState(false),
     [confirmed, setConfirmed] = useState<Confirmation | null>(null);
   const [name, setName] = useState(""),
-    [nails, setNails] = useState(1),
+    [quantities, setQuantities] = useState<Record<string, number>>({}),
     [phone, setPhone] = useState(""),
     [email, setEmail] = useState(""),
     [emailError, setEmailError] = useState(""),
@@ -53,9 +54,11 @@ export function Booking({ info }: { info: PublicInfo }) {
     services = selected
       .map((id) => info.services.find((s) => s.id === id)!)
       .filter(Boolean)
-      .map(s => withServiceQuantity(s, s.category === "Remiendos" && isNailQuantity(nails) ? nails : 1)),
+      .map(s => withServiceQuantity(s, validServiceQuantity(s, quantities[s.id] ?? 1) ? (quantities[s.id] ?? 1) : 1)),
     base = services.reduce((sum, s) => sum + s.baseCOP, 0),
     minutes = services.reduce((sum, s) => sum + s.durationMin, 0);
+  const invalidQuantities = selected.some(id => { const service = info.services.find(s => s.id === id); return !service || !validServiceQuantity(service, quantities[id] ?? 1); });
+  const selectedQuantities = Object.fromEntries(selected.filter(id => serviceUnit(info.services.find(s => s.id === id)!)).map(id => [id, quantities[id] ?? 1]));
   const firstDay = now.plus({ hours: info.leadHours }).startOf("day"),
     lastDay = now.plus({ days: info.horizonDays }).startOf("day"),
     calendarStart = month.startOf("week"),
@@ -75,7 +78,7 @@ export function Booking({ info }: { info: PublicInfo }) {
     try {
       const response = await fetch(
           "/api/slots?" +
-            new URLSearchParams({ date: value, services: selected.join(","), quantities: JSON.stringify(selected.includes("remiendos") ? { remiendos: nails } : {}) }),
+            new URLSearchParams({ date: value, services: selected.join(","), quantities: JSON.stringify(selectedQuantities) }),
           { cache: "no-store" },
         ),
         data = await response.json();
@@ -123,7 +126,7 @@ export function Booking({ info }: { info: PublicInfo }) {
           phone: colombianPhone(phone),
           email: parsedEmail.data,
           services: selected,
-          quantities: selected.includes("remiendos") ? { remiendos: nails } : {},
+          quantities: selectedQuantities,
           start,
           depositCOP: hasDeposit ? Number(deposit) : 0,
           consent,
@@ -270,9 +273,10 @@ export function Booking({ info }: { info: PublicInfo }) {
                   <ServicePicker
                     services={info.services}
                     value={selected}
-                    quantity={nails}
-                    onQuantityChange={(value) => {
-                      setNails(value);
+                    categories={info.categories}
+                    quantities={quantities}
+                    onQuantityChange={(id, value) => {
+                      setQuantities(current => ({ ...current, [id]: value }));
                       requestId.current++;
                       setLoading(false); setSlots([]); setDate(""); setStart("");
                     }}
@@ -567,9 +571,9 @@ export function Booking({ info }: { info: PublicInfo }) {
               <div className="summary-actions">
                 {error && <div className="error-message" role="alert"><AlertCircle size={18} />{error}</div>}
                 {step === 1 && <>
-                  {selected.includes("remiendos") && !isNailQuantity(nails) && <p className="error-message" role="alert">Revisa la cantidad de uñas en Remiendos: debe ser de 1 a 20.</p>}
+                  {invalidQuantities && <p className="error-message" role="alert">Revisa las cantidades de los servicios seleccionados.</p>}
                   <p className="muted">{services.length} {services.length === 1 ? "servicio seleccionado" : "servicios seleccionados"}</p>
-                  <button className="button" disabled={!selected.length || !info.available || (selected.includes("remiendos") && !isNailQuantity(nails))} onClick={() => go(2)}>
+                  <button className="button" disabled={!selected.length || !info.available || (invalidQuantities)} onClick={() => go(2)}>
                     Elegir día y hora <ArrowRight size={17} />
                   </button>
                 </>}

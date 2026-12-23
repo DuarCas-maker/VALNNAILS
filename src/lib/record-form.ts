@@ -1,3 +1,4 @@
+import { MAX_SELECTED_SERVICES } from "./catalog-rules";
 import { recordSchema } from "./validation";
 
 export type RecordBlock = 1 | 2 | 3;
@@ -44,14 +45,14 @@ export function validateRecordBlock(
   if (field === "lines") {
     if (path.length < 3) {
       field = "servicePicker";
-      message = draft.lines.length > 17
-        ? "Puedes registrar hasta 17 servicios."
+      message = draft.lines.length > MAX_SELECTED_SERVICES
+        ? "Puedes registrar hasta 100 servicios."
         : "Añade al menos un servicio para continuar.";
     } else {
       field = "line-" + String(path[1]) + "-" + String(path[2]);
       message = path[2] === "extraCOP"
         ? "El extra debe ser un valor entero entre $0 y $1.000.000.000."
-        : path[2] === "quantity" ? "Ingresa un número entero entre 1 y 20 uñas."
+        : path[2] === "quantity" ? "Ingresa una cantidad entera válida para este servicio."
         : "Revisa el servicio y el empleado seleccionado.";
     }
   } else {

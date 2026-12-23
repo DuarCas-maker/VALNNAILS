@@ -6,11 +6,12 @@ import { Dialog } from "./dialog";
 import { RecordSection } from "./record-section";
 import type { SaveCommand } from "./admin-types";
 import type { Appointment, DataState, ServiceRecord } from "@/lib/model";
-import { CATEGORIES, ZONE } from "@/lib/model";
+import { ZONE } from "@/lib/model";
 import { verifiedDeposits } from "@/lib/finance";
 import { money } from "@/lib/format";
-import { NailQuantity } from "./nail-quantity";
-import { quantityName, isNailQuantity } from "@/lib/service-quantity";
+import { ServiceQuantityInput } from "./service-quantity-input";
+import { catalogCategories, allowsMultiple, serviceUnit, validServiceQuantity } from "@/lib/catalog-rules";
+import { quantityName } from "@/lib/service-quantity";
 import actionStyles from "./admin-actions.module.css";
 import {
   firstRecordIssue, validateRecordBlock,
@@ -62,7 +63,7 @@ export function RecordDialog({
     balance = Math.max(0, total - deposit - paid);
   const draft = { name, phone, date, lines: lines.map(({ unitBaseCOP, ...line }) => { void unitBaseCOP; return line; }), collectedCOP: paid, reason };
   const clientReady = !validateRecordBlock(1, draft);
-  const servicesReady = !validateRecordBlock(2, draft);
+  const servicesReady = !validateRecordBlock(2, draft) && !quantityIssue();
 
   useEffect(() => {
     const panel = form.current?.querySelector('[data-record-panel="' + active + '"]');
@@ -94,7 +95,7 @@ export function RecordDialog({
     if (section > active) {
       for (const block of [1, 2] as const) {
         if (block >= section) break;
-        const error = validateRecordBlock(block, draft);
+        const error = validateRecordBlock(block, draft) || (block === 2 ? quantityIssue() : null);
         if (error) { showIssue(error); return; }
       }
     }
@@ -104,7 +105,7 @@ export function RecordDialog({
   function add(id: string) {
     const service = state.services.find((s) => s.id === id);
     if (!service || lines.some((l) => l.serviceId === id)) return;
-    const keep = service.category === "Depilación"
+    const keep = allowsMultiple(state, service.category)
       ? lines
       : lines.filter((l) =>
           state.services.find((s) => s.id === l.serviceId)?.category !== service.category,
@@ -118,14 +119,14 @@ export function RecordDialog({
     setIssue(null);
   }
   function changeLine(index: number, change: { employeeId?: string | null; extraCOP?: number; quantity?: number }) {
-    setLines((current) => current.map((line, i) => i === index ? { ...line, ...change, ...(change.quantity !== undefined ? { baseCOP: line.unitBaseCOP * (isNailQuantity(change.quantity) ? change.quantity : 1) } : {}) } : line));
+    setLines((current) => current.map((line, i) => i === index ? { ...line, ...change, ...(change.quantity !== undefined ? { baseCOP: line.unitBaseCOP * (validServiceQuantity(lineService(line)!, change.quantity) ? change.quantity : 1) } : {}) } : line));
     setIssue(null);
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || saving.current) return;
     if (active < 3) { open((active + 1) as RecordBlock); return; }
-    const error = firstRecordIssue(draft);
+    const error = firstRecordIssue(draft) || quantityIssue();
     if (error) { showIssue(error); return; }
     saving.current = true;
     try {
@@ -145,6 +146,12 @@ export function RecordDialog({
     } finally {
       saving.current = false;
     }
+  }
+  function quantityIssue(): RecordFormIssue | null {
+    const index = lines.findIndex(line => { const service = lineService(line); return !service || !validServiceQuantity(service, line.quantity); });
+    if (index < 0) return null;
+    const unit = serviceUnit(lineService(lines[index])!);
+    return { section: 2, field: "line-" + index + "-quantity", message: unit ? "Ingresa una cantidad entera entre 1 y " + unit.max + " " + unit.plural + "." : "Este servicio no admite cantidades." };
   }
   function lineService(line: { serviceId: string }) {
     return existing?.lines.find(l => l.serviceId === line.serviceId) || appointment?.lines.find(l => l.serviceId === line.serviceId) || state.services.find(s => s.id === line.serviceId);
@@ -226,7 +233,7 @@ export function RecordDialog({
                 {...fieldError("servicePicker")}
               >
                 <option value="">Selecciona un servicio…</option>
-                {CATEGORIES.map((category) => {
+                {catalogCategories(state).map(({ name: category }) => {
                   const options = state.services.filter((s) => s.active && s.category === category);
                   return options.length > 0 && (
                     <optgroup key={category} label={category}>
@@ -264,7 +271,7 @@ export function RecordDialog({
                         <Trash2 size={16} />
                       </button>
                     </div>
-                    {service?.category === "Remiendos" && <NailQuantity name={"line-" + index + "-quantity"} value={line.quantity} onChange={quantity => changeLine(index,{quantity})} />}
+                    {service && serviceUnit(service) && <ServiceQuantityInput unit={serviceUnit(service)!} name={"line-" + index + "-quantity"} value={line.quantity} onChange={quantity => changeLine(index,{quantity})} />}
                     <div className="record-service-inputs">
                       <label className="field">
                         Empleado

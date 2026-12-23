@@ -4,7 +4,6 @@ import { DateTime } from "luxon";
 import { Plus, Trash2, CalendarDays } from "lucide-react";
 import {
   ZONE,
-  CATEGORIES,
   type Appointment,
   type DataState,
 } from "@/lib/model";
@@ -14,8 +13,9 @@ import { suggestedAppointmentStart } from "@/lib/calendar";
 import { PAST_APPOINTMENT_MESSAGE } from "@/lib/appointment-time";
 import { Dialog } from "./dialog";
 import type { SaveCommand } from "./admin-types";
-import { NailQuantity } from "./nail-quantity";
-import { withServiceQuantity, isNailQuantity } from "@/lib/service-quantity";
+import { ServiceQuantityInput } from "./service-quantity-input";
+import { catalogCategories, allowsMultiple, serviceUnit, validServiceQuantity } from "@/lib/catalog-rules";
+import { withServiceQuantity } from "@/lib/service-quantity";
 export function AppointmentForm({
   state,
   appointment,
@@ -57,7 +57,7 @@ export function AppointmentForm({
   const services = lines.map(
     (l) =>
       withServiceQuantity(appointment?.lines.find((old) => old.serviceId === l.serviceId) ||
-      state.services.find((s) => s.id === l.serviceId)!, isNailQuantity(l.quantity) ? l.quantity : 1),
+      state.services.find((s) => s.id === l.serviceId)!, validServiceQuantity(appointment?.lines.find(old => old.serviceId === l.serviceId) || state.services.find(s => s.id === l.serviceId)!, l.quantity) ? l.quantity : 1),
   );
   const minutes = services.reduce((sum, s) => sum + s.durationMin, 0),
     total = services.reduce((sum, s) => sum + s.baseCOP, 0);
@@ -175,7 +175,7 @@ export function AppointmentForm({
                 setLines((current) => [
                   ...current.filter(
                     (l) =>
-                      service.category === "Depilación" ||
+                      allowsMultiple(state, service.category) ||
                       state.services.find((s) => s.id === l.serviceId)
                         ?.category !== service.category,
                   ),
@@ -188,7 +188,7 @@ export function AppointmentForm({
               }}
             >
               <option value="">Selecciona un servicio…</option>
-              {CATEGORIES.map((category) => (
+              {catalogCategories(state).map(({ name: category }) => (
                 <optgroup key={category} label={category}>
                   {state.services
                     .filter(
@@ -261,7 +261,7 @@ export function AppointmentForm({
                       {from.plus({ minutes: s.durationMin }).toFormat("HH:mm")}{" "}
                       · {money(s.baseCOP)}
                     </small>
-                    {s.category === "Remiendos" && <NailQuantity value={line.quantity} onChange={quantity => setLines(lines.map((l,i) => i === index ? {...l,quantity} : l))} />}
+                    {serviceUnit(s) && <ServiceQuantityInput unit={serviceUnit(s)!} value={line.quantity} onChange={quantity => setLines(lines.map((l,i) => i === index ? {...l,quantity} : l))} />}
                   </div>
                   {!global && (
                     <label className="field">

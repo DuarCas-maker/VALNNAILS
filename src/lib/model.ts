@@ -9,7 +9,20 @@ export const CATEGORIES = [
   "Depilación",
   "Remiendos",
 ] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type Category = string;
+export interface UnitSettings {
+  singular: string;
+  plural: string;
+  max: number;
+  name?: string;
+}
+export interface ServiceCategory {
+  id: string;
+  name: string;
+  selection: "single" | "multiple";
+  description?: string;
+  imageId?: string;
+}
 export interface Service {
   id: string;
   category: Category;
@@ -17,6 +30,7 @@ export interface Service {
   baseCOP: number;
   durationMin: number;
   active: boolean;
+  unit?: UnitSettings;
 }
 export interface Employee {
   id: string;
@@ -57,6 +71,7 @@ export interface ServiceLine {
   durationMin: number;
   employeeId: string | null;
   quantity?: number;
+  unit?: UnitSettings;
 }
 export interface Appointment {
   id: string;
@@ -118,6 +133,7 @@ export interface DataState {
   revision: number;
   settings: Settings;
   services: Service[];
+  categories?: ServiceCategory[];
   employees: Employee[];
   appointments: Appointment[];
   payments: Payment[];
@@ -130,6 +146,7 @@ export interface DataState {
 export interface PublicInfo {
   name: string;
   services: Service[];
+  categories?: ServiceCategory[];
   leadHours: number;
   horizonDays: number;
   stepMin: number;

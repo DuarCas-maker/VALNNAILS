@@ -1,13 +1,15 @@
 import fs from "node:fs/promises";
 import lockfile from "proper-lockfile";
 import { DateTime } from "luxon";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { initialState } from "@/lib/catalog";
 import { prepareAppointment, sameAppointment } from "@/lib/admin-appointment";
 import { validateAdminAppointmentStart } from "@/lib/appointment-time";
 import { appointmentHasStarted, FUTURE_CHECKOUT_MESSAGE } from "@/lib/appointment-checkout";
 import { recordTotals } from "@/lib/finance";
 import { withServiceQuantity } from "@/lib/service-quantity";
+import { catalogCategories, normalizedCatalogName } from "@/lib/catalog-rules";
+import { catalogCreateSchema, catalogServiceSchema } from "@/lib/validation";
 import { upgradedCatalog, CATALOG_UPGRADE_ID } from "@/lib/catalog-upgrade";
 import {
   employeeConflicts,
@@ -393,11 +395,20 @@ export class Engine {
     expectedRevision: number,
     command: AdminCommand,
     actor: string,
+    photo?: Omit<Receipt, "id">,
   ) {
     return this.exclusive(async () => {
       await this.ensureReady();
       await this.recover();
       await this.syncLocked();
+      const creationIntent = command.type === "catalog-create" ? JSON.stringify({ command: catalogCreateSchema.parse(command), photo: photo ? createHash("sha256").update(photo.bytes).digest("hex") : null }) : "";
+      if (command.type === "catalog-create") {
+        const receipt = this.state.audit.find(item => item.entity === "catalogo-creacion" && item.entityId === command.key);
+        if (receipt) {
+          if (receipt.after !== creationIntent) throw new AppError("KEY_REUSED", "Esta creación ya se guardó con otros datos. Revisa el catálogo.", 409);
+          return structuredClone(this.state);
+        }
+      }
       if (command.type === "appointment" && !command.id) {
         const existing = this.state.appointments.find(a => a.key === command.key);
         if (existing) {
@@ -435,6 +446,38 @@ export class Engine {
           throw new AppError("EMPLOYEE", "Selecciona un empleado activo.");
       };
       switch (command.type) {
+        case "catalog-create": {
+          if (next.services.some(s => s.id === command.key)) throw new AppError("KEY_REUSED", "Esta clave ya pertenece a otro servicio.", 409);
+          next.categories = catalogCategories(next);
+          let category;
+          if ("id" in command.category) {
+            const categoryId = command.category.id;
+            category = next.categories.find(c => c.id === categoryId);
+            if (!category) throw new AppError("CATEGORY", "Selecciona una categoría del catálogo.");
+            if (photo) throw new AppError("PHOTO", "La fotografía se añade al crear una categoría nueva.");
+          } else {
+            const input = command.category;
+            if (next.categories.some(c => normalizedCatalogName(c.name) === normalizedCatalogName(input.name)))
+              throw new AppError("CATEGORY_EXISTS", "Ya existe una categoría con ese nombre. Selecciónala para añadir una opción.", 409);
+            category = { id: randomUUID(), ...input };
+            if (photo) {
+              const id = await this.port.receiptId();
+              category = { ...category, imageId: id };
+              effects.push({ kind: "receipt", id, mime: photo.mime, bytes: photo.bytes.toString("base64") });
+            }
+            next.categories.push(category);
+            audit(next, "categoria", category.id, "Categoría creada", null, category, actor);
+          }
+          if (next.services.some(s => s.category === category.name && normalizedCatalogName(s.name) === normalizedCatalogName(command.service.name)))
+            throw new AppError("SERVICE_EXISTS", "Ya existe una opción con ese nombre en esta categoría.", 409);
+          if (category.name === "Remiendos" && command.service.unit && (command.service.unit.max !== 20 || command.service.unit.singular !== "uña" || command.service.unit.plural !== "uñas"))
+            throw new AppError("UNIT", "Remiendos conserva de 1 a 20 uñas.");
+          const service = catalogServiceSchema.parse({ id: command.key, category: category.name, ...command.service });
+          next.services.push(service);
+          audit(next, "catalogo", service.id, "Servicio creado", null, service, actor);
+          audit(next, "catalogo-creacion", command.key, "Creación confirmada", null, JSON.parse(creationIntent), actor);
+          break;
+        }
         case "appointment": {
           const old = command.id ? appointment(command.id) : null;
           const item = prepareAppointment(next, command, randomUUID());
@@ -474,16 +517,21 @@ export class Engine {
           );
           if (index < 0)
             throw new AppError("SERVICE", "No se encontró el servicio.");
+          if (next.services[index].category !== command.service.category)
+            throw new AppError("CATEGORY", "No se puede cambiar la categoría de un servicio existente.");
+          const updated = catalogServiceSchema.parse({ ...command.service, ...(command.service.unit || next.services[index].unit ? { unit: command.service.unit || next.services[index].unit } : {}) });
+          if (updated.category === "Remiendos" && updated.unit && (updated.unit.max !== 20 || updated.unit.singular !== "uña" || updated.unit.plural !== "uñas"))
+            throw new AppError("UNIT", "Remiendos conserva de 1 a 20 uñas.");
           audit(
             next,
             "catalogo",
             command.service.id,
             "Servicio actualizado",
             next.services[index],
-            command.service,
+            updated,
             actor,
           );
-          next.services[index] = command.service;
+          next.services[index] = updated;
           break;
         }
         case "employee": {
@@ -720,6 +768,15 @@ export class Engine {
     if (!this.state.payments.some((p) => p.receiptId === id))
       throw new AppError("NOT_FOUND", "No se encontró el comprobante.", 404);
     return this.port.download(id);
+  }
+  async catalogImage(categoryId: string) {
+    return this.exclusive(async () => {
+      await this.ensureReady();
+      const category = this.state.categories?.find(c => c.id === categoryId);
+      if (!category?.imageId || !this.state.services.some(s => s.active && s.category === category.name))
+        throw new AppError("NOT_FOUND", "No se encontró la imagen del catálogo.", 404);
+      return this.port.download(category.imageId);
+    });
   }
 }
 const shared = globalThis as typeof globalThis & {

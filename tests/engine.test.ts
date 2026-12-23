@@ -571,3 +571,65 @@ test("upgrade de catálogo usa diario recuperable y no reescribe precios otra ve
     assert.equal(f.calendar.size,0);
   } finally {await cleanup(f.dir);}
 });
+
+
+test("catálogo: creación auditada, unidades, foto pública y reintento sin duplicados", async () => {
+  const f=await fixture();
+  try {
+    const uploads: string[]=[]; f.port.upload=async image=>{uploads.push(image.id);};
+    const downloaded: string[]=[]; f.port.download=async id=>{downloaded.push(id);return {mime:"image/png",bytes:Buffer.from("QA")};};
+    const command={type:"catalog-create" as const,key:randomUUID(),category:{name:"Masajes",selection:"multiple" as const},service:{name:"Relajante",baseCOP:30000,durationMin:30,active:true,unit:{singular:"sesión",plural:"sesiones",max:5}}};
+    const photo={mime:"image/png",bytes:Buffer.from("synthetic-image")};
+    const revision=f.state().revision;
+    const created=await f.engine.command(revision,command,"qa@example.invalid",photo);
+    assert.equal(created.services.filter(s=>s.id===command.key).length,1);
+    assert.equal(created.audit.filter(a=>a.entity==="catalogo-creacion").length,1);
+    assert.equal(uploads.length,1);
+    const replay=await f.engine.command(revision,command,"qa@example.invalid",photo);
+    assert.equal(replay.revision,created.revision); assert.equal(uploads.length,1);
+    await assert.rejects(f.engine.command(replay.revision,{...command,service:{...command.service,name:"Otro"}},"qa@example.invalid",photo),{code:"KEY_REUSED"});
+    const { unit, ...oldClientService }=replay.services.find(s=>s.id===command.key)!;
+    const edited=await f.engine.command(replay.revision,{type:"catalog",service:oldClientService},"qa@example.invalid");
+    assert.deepEqual(edited.services.find(s=>s.id===command.key)!.unit,unit);
+    const category=created.categories!.find(c=>c.name==="Masajes")!;
+    await f.engine.catalogImage(category.id); assert.equal(downloaded[0],category.imageId);
+    await assert.rejects(f.engine.catalogImage(category.imageId!),{code:"NOT_FOUND"});
+    await assert.rejects(f.engine.download(category.imageId!),{code:"NOT_FOUND"});
+    const booking=await f.engine.book({...f.input(),services:[command.key],quantities:{[command.key]:3}});
+    assert.equal(booking.lines[0].baseCOP,90000); assert.equal(booking.lines[0].durationMin,90);
+    assert.equal(f.calendar.get(booking.id)!.lines[0].name,"Relajante · 3 sesiones");
+  } finally {await cleanup(f.dir);}
+});
+
+test("catálogo: diario recupera foto/creación y conserva la clave ante fallos", async () => {
+  const f=await fixture();
+  try {
+    const command={type:"catalog-create" as const,key:randomUUID(),category:{name:"Bienestar",selection:"single" as const},service:{name:"Relajación",baseCOP:10000,durationMin:30,active:true}};
+    const photo={mime:"image/png",bytes:Buffer.from("synthetic-image")};
+    f.fail(); await assert.rejects(f.engine.command(f.state().revision,command,"qa@example.invalid",photo));
+    const restarted=await new Engine(f.port,f.journal).initialize();
+    const replay=await restarted.command(0,command,"qa@example.invalid",photo);
+    assert.equal(replay.services.filter(s=>s.id===command.key).length,1);
+    assert.equal(replay.categories!.filter(c=>c.name==="Bienestar").length,1);
+    await assert.rejects(fs.access(f.journal));
+    await assert.rejects(restarted.command(replay.revision,{...command,key:randomUUID()},"qa@example.invalid"),{code:"CATEGORY_EXISTS"});
+  } finally {await cleanup(f.dir);}
+});
+
+
+test("catálogo: añadir una opción existente valida categoría, duplicados y foto sin efectos parciales",async()=>{
+  const f=await fixture();
+  try {
+    const command={type:"catalog-create" as const,key:randomUUID(),category:{id:"category-0"},service:{name:"Diseño QA",baseCOP:40000,durationMin:60,active:true}};
+    const before=f.state().services.length;
+    await assert.rejects(f.engine.command(f.state().revision,command,"qa@example.invalid",{mime:"image/png",bytes:Buffer.from("QA")}),{code:"PHOTO"});
+    assert.equal(f.state().services.length,before);await assert.rejects(fs.access(f.journal));
+    const state=await f.engine.command(f.state().revision,command,"qa@example.invalid");
+    assert.equal(state.services.find(s=>s.id===command.key)!.category,"Polygel");
+    await assert.rejects(f.engine.command(state.revision,{...command,key:randomUUID(),service:{...command.service,name:"  DISEÑO QA  "}},"qa@example.invalid"),{code:"SERVICE_EXISTS"});
+    await assert.rejects(f.engine.command(state.revision,{...command,key:randomUUID(),category:{id:randomUUID()}},"qa@example.invalid"),{code:"CATEGORY"});
+    const importedKey=randomUUID();f.state().services.push({...command.service,id:importedKey,category:"Polygel"});
+    const restarted=await new Engine(f.port,f.journal).initialize();
+    await assert.rejects(restarted.command(f.state().revision,{...command,key:importedKey,service:{...command.service,name:"Otro diseño"}},"qa@example.invalid"),{code:"KEY_REUSED"});
+  }finally{await cleanup(f.dir);}
+});

@@ -1,9 +1,28 @@
 import { z } from "zod";
-import { CATEGORIES } from "./model";
+import { MAX_SELECTED_SERVICES, MAX_UNITS } from "./catalog-rules";
 import { colombianPhone } from "./phone";
-const quantity = z.number().int().min(1).max(20);
-export const quantitiesSchema = z.object({ remiendos: quantity.optional() }).strict();
+const quantity = z.number().int().min(1).max(MAX_UNITS);
+export const quantitiesSchema = z.record(z.string().min(1).max(80), quantity)
+  .refine(v => Object.keys(v).length <= MAX_SELECTED_SERVICES && (v.remiendos === undefined || v.remiendos <= 20));
 const amount = z.number().int().min(0).max(1_000_000_000);
+const catalogName = z.string().trim().min(2).max(80).regex(/^[^\u0000-\u001f\u007f]+$/);
+const unitLabel = z.string().trim().min(1).max(30).regex(/^[^\u0000-\u001f\u007f]+$/);
+export const unitSchema = z.object({ singular: unitLabel, plural: unitLabel, max: quantity }).strict();
+const serviceFields = z.object({ name: catalogName, baseCOP: amount, durationMin: z.number().int().min(5).max(600), active: z.boolean(), unit: unitSchema.optional() }).strict();
+const serviceFits = (v: { baseCOP: number; durationMin: number; category?: string; unit?: { max: number } }) => {
+  const max = v.unit?.max ?? (v.category === "Remiendos" ? 20 : 1);
+  return v.baseCOP * max <= 1_000_000_000 && v.durationMin * max <= 600;
+};
+const serviceFitsMessage = "El máximo de unidades debe caber en 600 minutos y en el límite de precio por servicio.";
+export const catalogServiceSchema = serviceFields.extend({ id: z.string().min(1).max(80), category: catalogName }).refine(serviceFits, serviceFitsMessage);
+export const catalogCreateSchema = z.object({
+  type: z.literal("catalog-create"), key: z.uuid(),
+  category: z.union([
+    z.object({ id: z.string().min(1).max(80) }).strict(),
+    z.object({ name: catalogName, selection: z.enum(["single", "multiple"]), description: z.string().trim().max(500).regex(/^[^\u0000]*$/).optional() }).strict(),
+  ]),
+  service: serviceFields.refine(serviceFits, serviceFitsMessage),
+}).strict();
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const range = z
   .object({ start: time, end: time })
@@ -40,13 +59,13 @@ export const bookingSchema = z
     name: z.string().trim().min(2).max(100),
     phone: publicPhone,
     email: emailSchema,
-    services: z.array(z.string().min(1).max(80)).min(1).max(17),
+    services: z.array(z.string().min(1).max(80)).min(1).max(MAX_SELECTED_SERVICES),
     quantities: quantitiesSchema.optional(),
     start: z.iso.datetime({ offset: true }),
     depositCOP: amount.default(0),
     consent: z.literal(true),
   })
-  .strict();
+  .strict().refine(v => Object.keys(v.quantities || {}).every(id => v.services.includes(id)), "La cantidad debe corresponder a un servicio seleccionado.");
 export const settingsSchema = z
   .object({
     name: z.string().trim().min(2).max(80),
@@ -126,16 +145,17 @@ export const recordSchema = z
           .strict(),
       )
       .min(1)
-      .max(17),
+      .max(MAX_SELECTED_SERVICES),
     reason: z.string().trim().min(3).max(300),
   })
   .strict();
 const commands = [
+  catalogCreateSchema,
   z.object({
     type: z.literal("appointment"), id: z.string().optional(), key: z.uuid(),
     name: z.string().trim().min(2).max(100), phone,
     start: z.iso.datetime({ offset: true }),
-    lines: z.array(z.object({ serviceId: z.string().min(1).max(80), employeeId: z.string().nullable(), quantity: quantity.optional() }).strict()).min(1).max(17),
+    lines: z.array(z.object({ serviceId: z.string().min(1).max(80), employeeId: z.string().nullable(), quantity: quantity.optional() }).strict()).min(1).max(MAX_SELECTED_SERVICES),
     reason: z.string().trim().min(3).max(300),
   }).strict(),
   z.object({ type: z.literal("assign-all"), appointmentId: z.string(), employeeId: z.string().nullable() }).strict(),
@@ -152,16 +172,7 @@ const commands = [
   z
     .object({
       type: z.literal("catalog"),
-      service: z
-        .object({
-          id: z.string(),
-          category: z.enum(CATEGORIES),
-          name: z.string().trim().min(2).max(80),
-          baseCOP: amount,
-          durationMin: z.number().int().min(5).max(600),
-          active: z.boolean(),
-        })
-        .strict(),
+      service: catalogServiceSchema,
     })
     .strict(),
   z
