@@ -35,7 +35,7 @@ export function AppointmentActions({ appointment, now, busy, connected, onAssign
       <button type="button" className="button secondary" disabled={busy || !connected} onClick={onReschedule}>
         <CalendarClock size={16} /> Reagendar
       </button>
-      {!started && <p id={helpId} className={styles.help}>{FUTURE_CHECKOUT_MESSAGE}</p>}
+      {!started && <p id={helpId} className="sr-only">{FUTURE_CHECKOUT_MESSAGE}</p>}
     </>}
     <button type="button" className={"text-button " + styles.details} disabled={busy} onClick={onDetails}>
       Ver detalles

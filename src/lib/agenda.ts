@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import { ZONE, type Appointment } from "./model";
+import { appointmentHasStarted } from "./appointment-checkout";
 
 function priority(appointment: Appointment, now: number) {
   if (Date.parse(appointment.start) > now) return 1;
@@ -12,7 +13,7 @@ export function appointmentTiming(appointment: Appointment, now: number) {
 
 export function selectAgendaAppointments(
   appointments: readonly Appointment[],
-  filters: { status: string; date: string; search: string },
+  filters: { status: string; date: string; search: string; checkoutOnly?: boolean },
   now: number,
 ) {
   const query = filters.search.toLowerCase();
@@ -20,6 +21,7 @@ export function selectAgendaAppointments(
     (filters.status === "all" ||
       (filters.status === "upcoming" && appointment.status === "confirmed") ||
       appointment.status === filters.status) &&
+    (!filters.checkoutOnly || (appointment.status === "confirmed" && appointmentHasStarted(appointment, now))) &&
     (!filters.date || DateTime.fromISO(appointment.start).setZone(ZONE).toISODate() === filters.date) &&
     (!query || (appointment.name + " " + appointment.phone + " " +
       appointment.lines.map(line => line.category + " " + line.name).join(" ")).toLowerCase().includes(query)),

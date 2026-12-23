@@ -66,3 +66,30 @@ test("total base: snapshots históricos, cantidad ya incluida y cero", () => {
   assert.equal(appointmentBase(item), 0);
   assert.equal(appointmentBase({ lines: [] }), 0);
 });
+
+test("agenda: filtro de confirmar pago muestra solo confirmadas iniciadas y al quitarlo restaura la lista", () => {
+  const items = [
+    appointment("pasada", "2026-12-22T09:00:00-05:00", "2026-12-22T10:00:00-05:00"),
+    appointment("futura", "2026-12-23T11:00:00-05:00", "2026-12-23T12:00:00-05:00"),
+    appointment("curso", "2026-12-23T09:30:00-05:00", "2026-12-23T11:00:00-05:00"),
+    appointment("inicio", "2026-12-23T10:00:00-05:00", "2026-12-23T11:30:00-05:00"),
+    appointment("cancelada", "2026-12-23T09:00:00-05:00", "2026-12-23T11:00:00-05:00", "cancelled"),
+    appointment("atendida", "2026-12-23T09:00:00-05:00", "2026-12-23T11:00:00-05:00", "completed"),
+  ];
+  const before = structuredClone(items);
+  const normal = ids(selectAgendaAppointments(items, filters, now));
+  assert.deepEqual(ids(selectAgendaAppointments(items, { ...filters, checkoutOnly: true }, now)), ["curso", "inicio", "pasada"]);
+  assert.deepEqual(ids(selectAgendaAppointments(items, { ...filters, checkoutOnly: false }, now)), normal);
+  assert.deepEqual(ids(selectAgendaAppointments(items, { ...filters, status: "all", checkoutOnly: true }, now)), ["pasada", "curso", "inicio"]);
+  assert.deepEqual(items, before);
+});
+
+test("agenda: filtro de pago conserva búsqueda y fecha y cambia en el instante exacto de inicio", () => {
+  const item = appointment("inicio", "2026-12-23T10:00:00-05:00", "2026-12-23T12:00:00-05:00");
+  const active = { ...filters, checkoutOnly: true, date: "2026-12-23", search: "REMIENDOS" };
+  assert.deepEqual(selectAgendaAppointments([item], active, now - 1), []);
+  assert.deepEqual(ids(selectAgendaAppointments([item], active, now)), ["inicio"]);
+  assert.deepEqual(ids(selectAgendaAppointments([item], active, now + 7200000)), ["inicio"]);
+  assert.deepEqual(selectAgendaAppointments([item], { ...active, date: "2026-12-24" }, now), []);
+  assert.deepEqual(selectAgendaAppointments([item], { ...active, search: "sin coincidencia" }, now), []);
+});

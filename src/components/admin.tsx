@@ -90,6 +90,7 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
     [search, setSearch] = useState(""),
     [filterDate, setFilterDate] = useState(""),
     [status, setStatus] = useState("upcoming"),
+    [checkoutOnly, setCheckoutOnly] = useState(false),
     [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
     [detail, setDetail] = useState<string | null>(null),
     [assignmentId, setAssignmentId] = useState<string | null>(null),
@@ -197,7 +198,7 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
       .filter((l) => !l.employeeId).length,
     pending = state.payments.filter((p) => p.status === "pending");
   const appointments = selectAgendaAppointments(state.appointments,
-    { status, date: filterDate, search }, now);
+    { status, date: filterDate, search, checkoutOnly }, now);
 
   return (
     <NoticeContext.Provider value={notice}>
@@ -396,13 +397,19 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                   />
                 </div>
                 <section className="admin-panel agenda-panel">
-                  <div className="section-title">
+                  <div className={"section-title " + actionStyles.agendaHeading}>
                     <div>
                       <h2>{status === "upcoming" ? "Citas por gestionar" : "Citas"}</h2>
                     </div>
-                    <span className="tag neutral">
-                      {appointments.length} citas
-                    </span>
+                    <div className={actionStyles.headingActions}>
+                      <span className="tag neutral">{appointments.length} citas</span>
+                      {status === "upcoming" && <button type="button"
+                        className={"button" + (checkoutOnly ? "" : " secondary")}
+                        aria-pressed={checkoutOnly} onClick={() => setCheckoutOnly(value => !value)}>
+                        {checkoutOnly ? <Check size={16} /> : <Wallet size={16} />}
+                        Listas para confirmar pago
+                      </button>}
+                    </div>
                   </div>
                   <div className="agenda-toolbar">
                     <label className="search-field">
@@ -426,7 +433,7 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                     <select
                       aria-label="Estado de citas"
                       value={status}
-                      onChange={(e) => setStatus(e.target.value)}
+                      onChange={(e) => { setStatus(e.target.value); setCheckoutOnly(false); }}
                     >
                       <option value="upcoming">Confirmadas</option>
                       <option value="all">Todas las citas</option>
@@ -525,8 +532,8 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                   {!appointments.length && (
                     <Empty
                       icon={<CalendarDays size={32} strokeWidth={1.3} />}
-                      title="No hay citas para mostrar"
-                      text="Comparte tu enlace de reservas. Las citas aparecerán aquí cuando tus clientas agenden."
+                      title={checkoutOnly ? "No hay citas listas para confirmar pago" : "No hay citas para mostrar"}
+                      text={checkoutOnly ? "Desactiva el filtro para volver a ver todos los agendamientos." : "Comparte tu enlace de reservas. Las citas aparecerán aquí cuando tus clientas agenden."}
                     />
                   )}
                 </section>
