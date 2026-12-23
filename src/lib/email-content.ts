@@ -31,7 +31,7 @@ function frame(name: string, eyebrow: string, title: string, preview: string, bo
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeEmail(title)}</title></head><body style="margin:0;padding:0;background:#FAF7F2;color:#322139;font:15px Arial,Helvetica,sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeEmail(preview)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF7F2"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border:1px solid #E5D5ED;border-radius:16px;overflow:hidden"><tr><td style="padding:30px 24px 25px;background:#48245E;color:#FFFFFF"><p style="margin:0 0 22px;font:normal 26px Georgia,serif;letter-spacing:3px">${escapeEmail(name)}</p><p style="margin:0 0 8px;font-size:11px;letter-spacing:2px;color:#E5D5ED;text-transform:uppercase">${escapeEmail(eyebrow)}</p><h1 style="margin:0;font:normal 32px/1.2 Georgia,serif">${escapeEmail(title)}</h1></td></tr><tr><td style="padding:24px;overflow-wrap:anywhere">${body}</td></tr><tr><td style="padding:20px 24px;border-top:1px solid #E5D5ED;color:#6B5B73;font-size:12px;line-height:1.6">${escapeEmail(name)} · Todos los horarios corresponden a Colombia.<br>Este correo contiene información de tu agenda.</td></tr></table></td></tr></table></body></html>`;
 }
 
-export function buildConfirmationEmail(appointment: Appointment, payments: Payment[], name?: string): EmailContent {
+export function buildConfirmationEmail(appointment: Appointment, payments: Payment[], name?: string, test = false): EmailContent {
   const brand = businessName(name), base = appointmentBase(appointment);
   const linked = payments.filter(payment => payment.appointmentId === appointment.id);
   const pending = linked.filter(payment => payment.status === "pending").reduce((sum, payment) => sum + payment.amountCOP, 0);
@@ -41,7 +41,8 @@ export function buildConfirmationEmail(appointment: Appointment, payments: Payme
     verified ? `Abono verificado: ${money(verified)}.` : "",
     rejected ? `Abono rechazado: ${money(rejected)}. Comunícate con nosotros para revisarlo.` : ""].filter(Boolean).join(" ") || "No registraste un abono al reservar.";
   const date = `${fullDate(appointment.start)} · ${localTime(appointment.start)}`;
-  const body = paragraph(`Hola, <strong>${escapeEmail(appointment.name)}</strong>. Ya reservamos tu espacio. Te esperamos para tu próxima visita.`)
+  const body = (test ? paragraph("<strong>Correo de prueba con datos ficticios. No se ha creado ninguna cita.</strong>") : "")
+    + paragraph(`Hola, <strong>${escapeEmail(appointment.name)}</strong>. Ya reservamos tu espacio. Te esperamos para tu próxima visita.`)
     + `<div style="padding:20px;background:#F4EDF7;border-radius:10px;margin:20px 0"><p style="margin:0 0 6px;color:#6B5B73;font-size:12px">TU PRÓXIMA VISITA</p><p style="margin:0;font:normal 23px/1.4 Georgia,serif;color:#48245E">${escapeEmail(date)}</p></div>`
     + heading("Lo que elegiste", "Servicios de tu reserva")
     + table(appointment.lines.map(line => detail(serviceName(line), `${line.durationMin} min`, money(line.baseCOP) + " base")).join(""))
@@ -52,9 +53,22 @@ export function buildConfirmationEmail(appointment: Appointment, payments: Payme
     + paragraph('¿Necesitas hacer un cambio? <strong>Responde a este correo</strong> para comunicarte con nosotros.');
   return {
     subject: `Tu cita está confirmada · ${brand}`,
-    html: frame(brand, "Reserva confirmada", "Tu próxima visita, lista.", date, body),
-    text: `Hola, ${appointment.name}. Tu cita en ${brand} está confirmada.\n\n${date} (Colombia)\n\n${appointment.lines.map(line => `${serviceName(line)} · ${line.durationMin} min · ${money(line.baseCOP)} base`).join("\n")}\n\nValor orientativo: ${priceRange(base)}. El valor final se confirma al realizar la atención, según servicios y extras.\n${deposit}\n\nPara hacer un cambio, responde a este correo.`,
+    html: frame(brand, test ? "Confirmación de prueba" : "Reserva confirmada", "Tu próxima visita, lista.", date, body),
+    text: (test ? "PRUEBA CON DATOS FICTICIOS. No se ha creado ninguna cita.\n\n" : "") + `Hola, ${appointment.name}. Tu cita en ${brand} está confirmada.\n\n${date} (Colombia)\n\n${appointment.lines.map(line => `${serviceName(line)} · ${line.durationMin} min · ${money(line.baseCOP)} base`).join("\n")}\n\nValor orientativo: ${priceRange(base)}. El valor final se confirma al realizar la atención, según servicios y extras.\n${deposit}\n\nPara hacer un cambio, responde a este correo.`,
   };
+}
+
+export function buildTestConfirmationEmail(state: DataState, id: string, now: number): EmailContent {
+  const service = state.services.find(item => item.active && !item.unit);
+  const start = DateTime.fromMillis(now, { zone: ZONE }).plus({ days: 1 }).set({ hour: 10, minute: 0, second: 0, millisecond: 0 });
+  const minutes = service?.durationMin || 60;
+  const appointment: Appointment = {
+    id, key: id, name: "Clienta de prueba", phone: "", start: start.toISO()!, end: start.plus({ minutes }).toISO()!,
+    status: "confirmed", conflicts: [], googleEventId: "", createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(),
+    lines: [{ id: "test-line", serviceId: service?.id || "test-service", category: service?.category || "Servicio de ejemplo",
+      name: service?.name || "Servicio de prueba", baseCOP: service?.baseCOP ?? 50000, durationMin: minutes, employeeId: null }],
+  };
+  return buildConfirmationEmail(appointment, [], state.settings.name, true);
 }
 
 export function dailyEmailReport(state: DataState, now: number) {
@@ -95,11 +109,9 @@ export function buildDailyEmail(state: DataState, now: number, appUrl: string, i
     + (todayRows ? table(todayRows) : empty("Hoy no hay atenciones registradas."))
     + heading("Tu agenda de mañana", `${fullDate(report.tomorrow)} · ${report.appointments.length} citas`)
     + (tomorrowRows ? table(tomorrowRows) : empty("Mañana no tienes citas confirmadas."))
-    + heading("Pendientes por gestionar pago", `${report.checkout.length} citas listas para confirmar pago · todas las fechas`)
-    + (checkoutRows ? table(checkoutRows) : empty("Tu agenda está al día: no hay citas listas para confirmar pago."))
-    + `<p style="margin:22px 0"><a href="${escapeEmail(manage)}" style="display:inline-block;background:#48245E;color:#FFFFFF;padding:14px 26px;border-radius:8px;text-decoration:none;font-weight:bold">Gestionar</a></p>`
-    + paragraph('<span style="font-size:12px;color:#6B5B73">El botón abre Agendamiento con el filtro «Listas para confirmar pago». Si necesitas ingresar, el filtro se conserva.</span>')
+    + `<div style="margin:28px 0 18px;padding:20px;background:#F4EDF7;border:1px solid #E5D5ED;border-radius:10px"><h2 style="margin:0 0 12px;color:#48245E;font:normal 24px Georgia,serif">Pendientes por gestionar agendamiento</h2><p style="margin:0 0 5px;font-size:14px;color:#48245E"><strong style="font:normal 34px Georgia,serif">${report.checkout.length}</strong> ${report.checkout.length === 1 ? "cita lista" : "citas listas"} para confirmar pago</p><p style="margin:0 0 16px;color:#6B5B73;font-size:12px">Todas las fechas · pendientes de registrar la atención y el pago</p><p style="margin:0 0 18px"><a href="${escapeEmail(manage)}" style="display:inline-block;background:#48245E;color:#FFFFFF;padding:14px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Ver todos los pendientes</a></p>${checkoutRows ? table(checkoutRows) : empty("Tu agenda está al día: no hay citas listas para confirmar pago.")}</div>`
+    + paragraph('<span style="font-size:12px;color:#6B5B73">El enlace abre Agendamiento con el filtro «Listas para confirmar pago». Si necesitas ingresar, el filtro se conserva.</span>')
     + `<p style="margin:20px 0 0;font-size:12px;color:#6B5B73">Datos al ${escapeEmail(localTime(new Date(now).toISOString()))}. Cobrado y saldo corresponden a las atenciones de hoy.</p>`;
-  const text = `${brand} · Resumen de tu día\n${date}\n${preview}\n\nValor realizado: ${money(report.totals.valueCOP)}\nCobrado: ${money(report.totals.collectedCOP)}\nSaldo de las atenciones de hoy: ${money(report.totals.balanceCOP)}\n\nASÍ FUE TU DÍA\n${report.records.map(record => `${record.name}: ${serviceList(record.lines)} · ${money(recordTotals(state, record).total)}`).join("\n") || "Sin atenciones registradas."}\n\nAGENDA DE MAÑANA · ${fullDate(report.tomorrow)}\n${report.appointments.map(appointment => `${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas confirmadas."}\n\nPENDIENTES POR GESTIONAR PAGO · TODAS LAS FECHAS\n${report.checkout.map(appointment => `${fullDate(appointment.start)} ${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas listas para confirmar pago."}\n\nGestionar: ${manage}\nHorarios de Colombia. Datos al ${localTime(new Date(now).toISOString())}.`;
+  const text = `${brand} · Resumen de tu día\n${date}\n${preview}\n\nValor realizado: ${money(report.totals.valueCOP)}\nCobrado: ${money(report.totals.collectedCOP)}\nSaldo de las atenciones de hoy: ${money(report.totals.balanceCOP)}\n\nASÍ FUE TU DÍA\n${report.records.map(record => `${record.name}: ${serviceList(record.lines)} · ${money(recordTotals(state, record).total)}`).join("\n") || "Sin atenciones registradas."}\n\nAGENDA DE MAÑANA · ${fullDate(report.tomorrow)}\n${report.appointments.map(appointment => `${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas confirmadas."}\n\nPENDIENTES POR GESTIONAR AGENDAMIENTO · TODAS LAS FECHAS\n${report.checkout.length} citas listas para confirmar pago.\nVer todos los pendientes: ${manage}\n\n${report.checkout.map(appointment => `${fullDate(appointment.start)} ${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas listas para confirmar pago."}\n\nHorarios de Colombia. Datos al ${localTime(new Date(now).toISOString())}.`;
   return { subject: `Tu día en ${brand} · ${report.today}`, html: frame(brand, "Tu resumen diario", "Un vistazo a tu agenda.", preview, body), text };
 }

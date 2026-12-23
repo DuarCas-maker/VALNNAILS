@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildConfirmationEmail, buildDailyEmail, dailyEmailReport } from "../src/lib/email-content";
+import { buildConfirmationEmail, buildDailyEmail, buildTestConfirmationEmail, dailyEmailReport } from "../src/lib/email-content";
 import { initialState } from "../src/lib/catalog";
 import { ADMIN_CHECKOUT_PATH, adminDestination } from "../src/lib/admin-navigation";
 import { CALENDAR_SCOPE, GMAIL_SEND_SCOPE, googleScopes, hasRequiredGoogleScopes } from "../src/lib/google-scopes";
@@ -17,9 +17,27 @@ test("correos: resumen usa fechas Colombia, activas sin reserva y el selector re
   assert.deepEqual(state, before);
   const email = buildDailyEmail(state, now, "https://agenda.example.test")!;
   assert(email.html.includes("https://agenda.example.test" + ADMIN_CHECKOUT_PATH));
+  assert(email.html.includes("Pendientes por gestionar agendamiento"));
+  assert(email.html.includes("Ver todos los pendientes"));
+  assert(email.text.includes("PENDIENTES POR GESTIONAR AGENDAMIENTO"));
+  assert(email.text.includes("Ver todos los pendientes: https://agenda.example.test" + ADMIN_CHECKOUT_PATH));
+  assert.match(email.html, /2<\/strong> citas listas para confirmar pago/);
   assert(email.text.includes("pasada")); assert(email.text.includes("2026"));
   assert(!email.html.includes("+573000000000")); assert(!email.html.includes("clienta@example.test"));
   assert(!email.html.includes("private-receipt")); assert(!email.text.includes("Anulada"));
+});
+test("confirmación de prueba: usa la plantilla real con datos ficticios sin mutar citas, pagos ni eventos", () => {
+  const state = emailPreviewState(), before = structuredClone(state);
+  const content = buildTestConfirmationEmail(state, "sample-id", now);
+  assert.match(content.html, /Confirmación de prueba/);
+  assert.match(content.html, /datos ficticios/);
+  assert.match(content.html, /No se ha creado ninguna cita/);
+  assert.match(content.text, /Clienta de prueba/);
+  assert.match(content.text, /10:00/);
+  assert.match(content.text, /jueves 24 de diciembre de 2026/);
+  assert(!content.html.includes(state.appointments[0].name));
+  assert(!content.text.includes(state.appointments[0].phone));
+  assert.deepEqual(state, before);
 });
 test("correos: totales históricos, uñas ya incluidas, abonos solo verificados y excedentes", () => {
   const state = emailPreviewState(), record = state.records[0];

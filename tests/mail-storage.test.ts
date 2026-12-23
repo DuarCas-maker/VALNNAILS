@@ -43,9 +43,10 @@ test("correo persistente: archivo privado recupera pendientes/marcas y verifica 
   assert.equal(await gmailAuthorized(), false);
   process.env.EMAIL_ENABLED = "true"; process.env.GOOGLE_CLIENT_ID = "";
   assert.equal(await gmailAuthorized(), false);
-  const testJob = await mailQueue().enqueueTestReport(randomUUID(), "destino-privado@example.test", now);
+  const testJob = await mailQueue().enqueueTestReport(randomUUID(), "destino-privado@example.test", now, "confirmation");
   await mailQueue().update(testJob.id, { status: "failed", errorCode: "GMAIL_ACCESS" });
   const status = await notificationStatus();
   assert.equal(status.lastTestReport?.id, testJob.id);
+  assert.equal(status.lastTestReport?.template, "confirmation");
   assert(!JSON.stringify(status).includes("destino-privado@example.test"));
 });

@@ -8,7 +8,11 @@ Con `EMAIL_ENABLED=true` en producción, el proceso de correo arranca también c
 
 En Conexiones, **Enviar informe de prueba a** permite enviar una copia del informe actual a una dirección explícita. La prueba lleva «Prueba» en el asunto y no cambia el destinatario ni la marca del resumen diario. Se procesa en aproximadamente un minuto; pulsa Actualizar para consultar su resultado. La dirección se guarda únicamente en la cola cifrada y se excluye de sus metadatos administrativos. En demo no se envía.
 
+El selector **Tipo de correo de prueba** permite elegir **Informe diario** o **Confirmación de cita**. La confirmación usa la misma plantilla real con datos ficticios, lo indica en el correo y no crea reservas, pagos ni eventos. El campo de destino se llama **Enviar correo de prueba a**. El resultado identifica si la última prueba era una confirmación.
+
 **Gestionar** abre `/admin?view=checkout`, con el filtro «Listas para confirmar pago» activo. El destino se conserva al ingresar por contraseña o Google. El enlace no sustituye el inicio de sesión.
+
+La ficha final del informe se titula **Pendientes por gestionar agendamiento**. Muestra cuántas citas faltan por confirmar pago y el enlace **Ver todos los pendientes**, que abre ese mismo filtro para todas las fechas. Conserva el detalle de las citas pendientes; no incluye saldos de atenciones que ya fueron registradas.
 
 ## Configuración de Gmail
 

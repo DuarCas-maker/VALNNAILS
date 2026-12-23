@@ -14,7 +14,7 @@ const retrySchema = z.object({
   acknowledgeDuplicateRisk: z.boolean().optional(),
 }).strict();
 const commandSchema = z.union([retrySchema, z.object({
-  type: z.literal("test-report"), key: z.uuid(), to: z.string().trim().max(254).pipe(z.email()),
+  type: z.enum(["test-report", "test-confirmation"]), key: z.uuid(), to: z.string().trim().max(254).pipe(z.email()),
 }).strict()]);
 
 export async function GET() {
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const input = commandSchema.parse(body);
     if ("type" in input) {
       if (!await gmailAuthorized()) throw new AppError("GMAIL_ACCESS", "Autoriza Gmail antes de enviar una prueba.", 409);
-      const job = await mailQueue().enqueueTestReport(input.key, input.to, Date.now());
+      const job = await mailQueue().enqueueTestReport(input.key, input.to, Date.now(), input.type === "test-confirmation" ? "confirmation" : undefined);
       // Let the periodic worker send it; this also checks automatic processing.
       return json({ ok: true, id: job.id, status: job.status }, 202);
     }

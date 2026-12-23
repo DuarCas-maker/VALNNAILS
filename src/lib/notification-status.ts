@@ -10,6 +10,7 @@ export interface MailJob {
   sentAt?: string;
   errorCode?: string;
   recipient?: string;
+  template?: "confirmation";
 }
 export interface NotificationStatus {
   enabled: boolean;
@@ -21,7 +22,7 @@ export interface NotificationStatus {
   failed: number;
   uncertain: number;
   lastDigestAt: string | null;
-  lastTestReport: Pick<MailJob, "id" | "status" | "createdAt" | "sentAt"> | null;
+  lastTestReport: Pick<MailJob, "id" | "status" | "createdAt" | "sentAt" | "template"> | null;
   issues: MailJob[];
 }
 

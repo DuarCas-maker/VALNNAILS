@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { buildConfirmationEmail, buildDailyEmail, type EmailContent } from "@/lib/email-content";
+import { buildConfirmationEmail, buildDailyEmail, buildTestConfirmationEmail, type EmailContent } from "@/lib/email-content";
 import { ZONE, type DataState } from "@/lib/model";
 import type { MailJob, NotificationStatus } from "@/lib/notification-status";
 import { notificationBackgroundMode } from "@/lib/notification-status";
@@ -48,7 +48,8 @@ export class MailWorker {
             continue;
           }
           to = job.recipient;
-          content = buildDailyEmail(state, now, options.appUrl, true)!;
+          content = job.template === "confirmation" ? buildTestConfirmationEmail(state, job.reference, now)
+            : buildDailyEmail(state, now, options.appUrl, true)!;
           content.subject = "Prueba · " + content.subject;
         } else {
           if (job.reference !== date) {
@@ -104,7 +105,7 @@ export async function notificationStatus(): Promise<NotificationStatus> {
     failed: jobs.filter(job => job.status === "failed").length,
     uncertain: jobs.filter(job => job.status === "uncertain").length,
     lastDigestAt: jobs.filter(job => job.kind === "digest" && job.sentAt).map(job => job.sentAt!).sort().at(-1) || null,
-    lastTestReport: lastTest ? { id: lastTest.id, status: lastTest.status, createdAt: lastTest.createdAt, sentAt: lastTest.sentAt } : null,
+    lastTestReport: lastTest ? { id: lastTest.id, status: lastTest.status, createdAt: lastTest.createdAt, sentAt: lastTest.sentAt, template: lastTest.template } : null,
     issues: jobs.filter(job => job.status === "failed" || job.status === "uncertain").sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30)
       .map(({ recipient, ...job }) => { void recipient; return job; }),
   };

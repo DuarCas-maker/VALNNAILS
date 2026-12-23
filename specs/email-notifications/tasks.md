@@ -13,5 +13,11 @@ Publicación, push y correos reales no autorizados en esta entrega.
 
 El usuario autorizó publicar/activar y pidió expresamente un correo de prueba. El alcance adicional está en `bugfix-background.md`.
 
-- [ ] T-007 (FR-009, FR-010): corregir arranque independiente de correo, prueba deduplicada con destinatario explícito, checks y publicación.
-- [ ] T-008 (FR-009, FR-010): verificar Gmail autorizado/procesamiento activo y enviar la prueba real al destinatario indicado, sin crear citas ni pagos.
+- [x] T-007 (FR-009, FR-010): corrección publicada en 594d6a8; 172 pruebas, lint, tipos, build y smoke aprobados; postflight público ready=true.
+- [x] T-008 (FR-009, FR-010): Gmail autorizado y procesamiento activo observados; una prueba enviada por el worker periódico al destinatario indicado; cero pendientes/incidencias. Sin citas ni pagos de prueba.
+
+## Confirmación de prueba y ficha final del informe
+
+- [x] T-009 (FR-011): selector de plantilla, confirmación ficticia con plantilla real, clave/destino/plantilla inmutables y estado sin dirección privada; pruebas de contenido, worker y almacenamiento.
+- [x] T-010 (FR-012): ficha final «Pendientes por gestionar agendamiento», cantidad y enlace a todas las citas listas para confirmar pago, HTML y texto.
+- [ ] T-011 (FR-011, FR-012): checks finales, publicación acotada, postflight y una confirmación de prueba al destino autorizado.

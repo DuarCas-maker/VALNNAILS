@@ -87,3 +87,13 @@ G6 de publicación autorizado y ejecutado. Sigue pendiente el consentimiento OAu
 ## Corrección posterior al consentimiento
 
 El usuario completó OAuth y pidió un informe real de prueba a un destino explícito. Observado en Conexiones: Gmail autorizado y cero incidencias, pero programación pausada. Causa y contrato en `bugfix-background.md`. `npm run check` de la corrección: **172/172 pruebas**, lint, tipos y build; smoke standalone correcto. Pruebas nuevas cubren arranque de correo con START_BACKGROUND_JOBS=false, clave/destinatario de prueba inmutables, separación del resumen diario, datos vacíos, caducidad y exclusión del destinatario en la API de estado. Falta comprobar el envío periódico real después de publicar.
+
+Resultado final: **594d6a8 publicado**. Postflight público 23:45:26 UTC listo y operativo; sesión/origen y configuración pública conservados. En sesión administrativa se observó Gmail autorizado y procesamiento automático activo. Se solicitó una sola prueba al destinatario expresamente indicado por el usuario; pasó por la cola y el timer de producción, sin after en ese comando. Verificación **23:47:15 UTC**: Última prueba Enviada; 0 pendientes, 1 enviado, 0 incidencias. El envío se marca aceptado solo tras respuesta con ID de Gmail. No se inspeccionó el buzón receptor ni se confirmó lectura. No hubo altas de citas/pagos de prueba. FR-009/AC-009 y FR-010/AC-010 verificados en producción; detalles en deployment.md.
+
+## Confirmación de prueba y ficha de pendientes
+
+FR-011/AC-011: pruebas de contenido y worker verifican datos ficticios, plantilla real, fecha Colombia, ausencia de cambios en citas/pagos/eventos y envío único. La clave no permite cambiar destinatario ni plantilla; el estado administrativo identifica la confirmación sin publicar el correo de destino.
+
+FR-012/AC-012: el reporte HTML y texto muestra «Pendientes por gestionar agendamiento», la cantidad del selector de checkout y «Ver todos los pendientes» a /admin?view=checkout. Prueba con dos citas de distintas fechas y estado intacto.
+
+`npm run check` de esta ampliación: exit0, lint, tipos, **174/174 pruebas** y build correctos. `node scripts/smoke-production.mjs`: arranque standalone, 20 servicios y protección de sesión/origen correctos. `git diff --check`: sin errores. Review del diff: cambios acotados, sin dependencias, SQL ni nuevos permisos. No se repite el informe de prueba previamente enviado. Pendiente postflight y envío de una confirmación al destino autorizado; no se afirma recepción en el buzón.

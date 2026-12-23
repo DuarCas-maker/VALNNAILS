@@ -15,6 +15,7 @@ export function NotificationPanel({ appointments }: { appointments: Pick<Appoint
   const [testRecipient, setTestRecipient] = useState("");
   const [testKey, setTestKey] = useState<string | null>(null);
   const [testNotice, setTestNotice] = useState("");
+  const [testKind, setTestKind] = useState<"report" | "confirmation">("report");
 
   async function load() {
     setBusy(true); setError("");
@@ -58,11 +59,11 @@ export function NotificationPanel({ appointments }: { appointments: Pick<Appoint
     try {
       const response = await fetch("/api/admin/notifications", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "test-report", key, to: testRecipient.trim() }),
+        body: JSON.stringify({ type: testKind === "confirmation" ? "test-confirmation" : "test-report", key, to: testRecipient.trim() }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error?.message || "No se pudo solicitar el informe de prueba.");
-      setTestNotice("Prueba solicitada. El informe se enviará en aproximadamente un minuto. Pulsa Actualizar para consultar el resultado.");
+      setTestNotice("Prueba solicitada. El correo se enviará en aproximadamente un minuto. Pulsa Actualizar para consultar el resultado.");
       await load();
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(false); }
@@ -88,21 +89,26 @@ export function NotificationPanel({ appointments }: { appointments: Pick<Appoint
         {status.lastDigestAt && <p className="muted">Último resumen: {localDate(status.lastDigestAt)} · {localTime(status.lastDigestAt)}</p>}
         {status.issues.length > 0 && <ul className="notification-issues">
           {status.issues.map(job => <li key={job.id}>
-            <div><strong>{job.kind === "digest" ? "Resumen · " + localDate(job.reference) : job.kind === "test-report" ? "Informe de prueba" : "Confirmación · " + (appointments.find(item => item.id === job.reference)?.name || "Cita")}</strong><small>{localDate(job.createdAt)} · {localTime(job.createdAt)}</small><p>{job.status === "uncertain" ? "El envío no pudo comprobarse. Revisa Enviados en Gmail antes de repetirlo." : job.errorCode === "GMAIL_ACCESS" ? "Gmail rechazó el acceso. Revisa la conexión antes de reintentar." : "No se pudo enviar el correo. Revisa la conexión y vuelve a intentarlo."}</p></div>
+            <div><strong>{job.kind === "digest" ? "Resumen · " + localDate(job.reference) : job.kind === "test-report" ? (job.template === "confirmation" ? "Confirmación de prueba" : "Informe de prueba") : "Confirmación · " + (appointments.find(item => item.id === job.reference)?.name || "Cita")}</strong><small>{localDate(job.createdAt)} · {localTime(job.createdAt)}</small><p>{job.status === "uncertain" ? "El envío no pudo comprobarse. Revisa Enviados en Gmail antes de repetirlo." : job.errorCode === "GMAIL_ACCESS" ? "Gmail rechazó el acceso. Revisa la conexión antes de reintentar." : "No se pudo enviar el correo. Revisa la conexión y vuelve a intentarlo."}</p></div>
             <button type="button" className="button secondary" disabled={busy || !status.enabled || !status.authorized}
               onClick={() => { if (job.status === "uncertain") { setAcknowledged(false); setReview(job); } else void retry(job); }}>Reintentar</button>
           </li>)}
         </ul>}
         {!status.issues.length && status.enabled && status.authorized && <p className="muted">No hay correos que requieran revisión.</p>}
         {!status.demo && status.enabled && status.authorized && <form className="notification-test" onSubmit={sendTest}>
-          <label className="field">Enviar informe de prueba a
+          <label className="field">Tipo de correo de prueba
+            <select value={testKind} disabled={busy} onChange={event => { setTestKind(event.target.value as "report" | "confirmation"); setTestKey(null); setTestNotice(""); }}>
+              <option value="report">Informe diario</option><option value="confirmation">Confirmación de cita</option>
+            </select>
+          </label>
+          <label className="field">Enviar correo de prueba a
             <input type="email" required maxLength={254} autoComplete="off" value={testRecipient} disabled={busy}
               onChange={event => { setTestRecipient(event.target.value); setTestKey(null); setTestNotice(""); }} />
           </label>
-          <p>Incluye los datos actuales del informe. El resumen diario mantiene su destinatario habitual.</p>
-          <button type="submit" className="button secondary" disabled={busy || !status.backgroundEnabled}>Enviar informe de prueba</button>
+          <p>{testKind === "confirmation" ? "Usa datos ficticios y no crea ninguna cita." : "Incluye los datos actuales del informe. El resumen diario mantiene su destinatario habitual."}</p>
+          <button type="submit" className="button secondary" disabled={busy || !status.backgroundEnabled}>{testKind === "confirmation" ? "Enviar confirmación de prueba" : "Enviar informe de prueba"}</button>
           {testNotice && <p role="status">{testNotice}</p>}
-          {status.lastTestReport && <p role="status">Última prueba: {status.lastTestReport.status === "sent" ? "Enviada" : status.lastTestReport.status === "pending" || status.lastTestReport.status === "sending" ? "Pendiente de envío" : "Requiere revisión"}{status.lastTestReport.sentAt ? " · " + localDate(status.lastTestReport.sentAt) + " · " + localTime(status.lastTestReport.sentAt) : ""}.</p>}
+          {status.lastTestReport && <p role="status">{status.lastTestReport.template === "confirmation" ? "Última prueba de confirmación: " : "Última prueba: "}{status.lastTestReport.status === "sent" ? "Enviada" : status.lastTestReport.status === "pending" || status.lastTestReport.status === "sending" ? "Pendiente de envío" : "Requiere revisión"}{status.lastTestReport.sentAt ? " · " + localDate(status.lastTestReport.sentAt) + " · " + localTime(status.lastTestReport.sentAt) : ""}.</p>}
         </form>}
       </>}
       {review && <Dialog title="Revisar antes de reenviar" onClose={() => { if (!busy) setReview(null); }} preventClose={busy}>

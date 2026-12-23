@@ -47,6 +47,24 @@ test("informe de prueba: admite día vacío, respeta demo y omite pruebas obsole
   assert.equal(calls, 1);
   assert.equal((await f.queue.list()).find(item => item.reference === "old")!.status, "skipped");
 });
+test("confirmación de prueba: plantilla inmutable, envío único y datos de negocio intactos", async () => {
+  const f = fixture(), state = emailPreviewState(), before = structuredClone(state), clock = now - 3600_000;
+  const job = await f.queue.enqueueTestReport("confirmation-sample", "prueba@example.test", clock, "confirmation");
+  await f.queue.enqueueTestReport("confirmation-sample", "prueba@example.test", clock, "confirmation");
+  await assert.rejects(f.queue.enqueueTestReport("confirmation-sample", "prueba@example.test", clock), /tipo de correo/);
+  let calls = 0;
+  const worker = new MailWorker(f.queue, async (to, content) => {
+    calls++; assert.equal(to, "prueba@example.test");
+    assert.match(content.subject, /^Prueba · Tu cita está confirmada/);
+    assert.match(content.html, /Confirmación de prueba/);
+    assert.match(content.text, /No se ha creado ninguna cita/);
+  });
+  await worker.run(state, clock, options);
+  await worker.run(state, clock + 60_000, options);
+  assert.equal(calls, 1);
+  assert.equal((await f.queue.list()).find(item => item.id === job.id)!.status, "sent");
+  assert.deepEqual(state, before);
+});
 test("worker correo: horario Colombia, omisión de vacíos y resumen único tras reinicio", async () => {
   const f = fixture(), sent: string[] = [], state = emailPreviewState();
   const worker = new MailWorker(f.queue, async to => { sent.push(to); });
