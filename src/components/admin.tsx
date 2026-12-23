@@ -49,10 +49,10 @@ const AdminStatistics = dynamic(() => import("./admin-statistics").then(module =
   loading: () => <p className="notice" role="status">Cargando estadísticas…</p>,
 });
 const navigation = [
-  { id: "agenda", label: "Agendamiento", icon: ListTodo },
   { id: "calendar", label: "Calendario", icon: CalendarDays },
-  { id: "records", label: "Servicios realizados", icon: ClipboardList },
+  { id: "agenda", label: "Agendamiento", icon: ListTodo },
   { id: "payments", label: "Abonos", icon: Wallet },
+  { id: "records", label: "Servicios realizados", icon: ClipboardList },
   { id: "statistics", label: "Estadísticas", icon: ChartNoAxesCombined },
   { id: "team", label: "Equipo", icon: Users },
   { id: "availability", label: "Disponibilidad", icon: SlidersHorizontal },
