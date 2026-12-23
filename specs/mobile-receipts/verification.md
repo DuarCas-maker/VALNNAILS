@@ -27,6 +27,17 @@ Rollback: revertir únicamente los commits de este release y publicar. Para hora
 - Respaldo privado `.data/google-supabase/backups/2026-12-23T02-48-50-518Z-81d58bb8-a7db-42e6-a057-b6c324742be7`: revisión 67, seis comprobantes completos. Restauración PGlite aislada con las tres migraciones y comparación exacta del estado: correcta.
 - Dockerfile existente revisado: standalone, usuario node, puerto 3000 y healthcheck. Docker build local no ejecutado: Docker CLI no disponible; build de Next sí pasó.
 
-## Pendiente
+## Postflight de producción
 
-Postflight de producción en curso. Safari/iPhone físico no disponible; no se afirma haberlo probado en ese dispositivo. La pregunta sobre el síntoma exacto sigue sin respuesta.
+Autorización explícita del usuario en este turno para subir este arreglo junto a los dos cambios preparados. Push fast-forward de `2b495e9` a `89668f9`, incluyendo `cd44c39`. No se ejecutaron migraciones ni cambios de infraestructura.
+
+Configuración aplicada mediante commit optimista y auditoría: revisión 67 → 68. La lectura posterior verifica que citas, registros, pagos, servicios, empleadas y bloqueos coinciden exactamente con el respaldo; solo cambian `weekly` y `stepMin` en settings y se añade una entrada de auditoría. Capacidad 2, anticipación, horizonte y margen se conservan.
+
+Smoke HTTP completado 2026-12-23 02:51:43 UTC / 2026-12-22 21:51:43 Bogotá:
+
+- Health, formulario público y login: HTTP 200. API administrativa y comprobantes sin sesión: HTTP 401.
+- Assets nuevos: público `page-1ea630a3b867b3fe.js`, admin `page-170cbdb706e9b313.js`. Verificados botón submit asociado al formulario, visor integrado y enlace `?download=1`.
+- Intervalo público 30 minutos. Fechas 25/26/28 de diciembre: 21/15/21 horarios disponibles respectivamente; todos en minutos 00/30, entre 09:00 y 19:00, con último inicio 19:00. El día con menos horarios conserva la ocupación existente. Domingo sin horarios.
+- Evidencia de solo metadatos: `.data/release-checks/mobile-receipts.json`, `ready: true`; comparación posterior de datos correcta.
+
+Safari/iPhone físico no disponible; no se afirma haberlo probado en ese dispositivo. La pregunta sobre el síntoma exacto quedó sin respuesta. Se verificó el flujo sustituto en Chrome nativo con vista móvil y archivos sintéticos; no se crearon citas ni abonos en producción.
