@@ -1,4 +1,7 @@
-import type { DataState, ServiceRecord } from "./model";
+import type { Appointment, DataState, ServiceRecord } from "./model";
+export function appointmentBase(appointment: Pick<Appointment, "lines">): number {
+  return appointment.lines.reduce((sum, line) => sum + line.baseCOP, 0);
+}
 export function verifiedDeposits(
   state: DataState,
   appointmentId: string | null,

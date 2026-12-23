@@ -2563,6 +2563,7 @@ html:has(dialog[open]) { overflow: hidden; }
 
 /* Appointment management stays readable independently from the calendar. */
 .agenda-panel .agenda-manage { min-height: 44px; white-space: nowrap; padding: 9px 12px; }
+.agenda-total strong, .appointment-timing { color: var(--primary); }
 .agenda-panel .agenda-toolbar input, .agenda-panel .agenda-toolbar select { min-height: 44px; font-size: 13px; }
 @media (max-width:1000px) {
   .agenda-panel .agenda-toolbar input, .agenda-panel .agenda-toolbar select { font-size: 16px; }
@@ -2577,14 +2578,18 @@ html:has(dialog[open]) { overflow: hidden; }
   .agenda-list-scroll td:nth-child(1) { grid-column: 1 / -1; grid-row: 2; }
   .agenda-list-scroll td:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
   .agenda-list-scroll td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
-  .agenda-list-scroll td:nth-child(4) { grid-column: 1; grid-row: 4; }
-  .agenda-list-scroll td:nth-child(5) { grid-column: 2; grid-row: 4; }
-  .agenda-list-scroll td:nth-child(6) { grid-column: 1 / -1; grid-row: 5; }
-  .agenda-list-scroll td:nth-child(1)::before, .agenda-list-scroll td:nth-child(3)::before, .agenda-list-scroll td:nth-child(4)::before, .agenda-list-scroll td:nth-child(5)::before { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  .agenda-list-scroll td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
+  .agenda-list-scroll td:nth-child(5) { grid-column: 1; grid-row: 5; }
+  .agenda-list-scroll td:nth-child(6) { grid-column: 2; grid-row: 5; }
+  .agenda-list-scroll td:nth-child(7) { grid-column: 1 / -1; grid-row: 6; }
+  .agenda-list-scroll td:nth-child(1)::before, .agenda-list-scroll td:nth-child(3)::before, .agenda-list-scroll td:nth-child(4)::before, .agenda-list-scroll td:nth-child(5)::before, .agenda-list-scroll td:nth-child(6)::before { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; }
   .agenda-list-scroll td:nth-child(1)::before { content: 'Fecha y hora'; }
   .agenda-list-scroll td:nth-child(3)::before { content: 'Servicios'; }
-  .agenda-list-scroll td:nth-child(4)::before { content: 'Equipo'; }
-  .agenda-list-scroll td:nth-child(5)::before { content: 'Estado'; }
+  .agenda-list-scroll td:nth-child(4)::before { content: 'Total base'; }
+  .agenda-list-scroll td:nth-child(5)::before { content: 'Equipo'; }
+  .agenda-list-scroll td:nth-child(6)::before { content: 'Estado'; }
+  .agenda-list-scroll .agenda-total { text-align: left; padding: 12px; border-radius: 6px; background: var(--soft); }
+  .agenda-list-scroll .agenda-total strong { font-size: 16px; }
   .agenda-list-scroll .agenda-manage { width: 100%; }
   .agenda-list-scroll .customer-name > span:last-child { min-width: 0; }
 }

@@ -30,7 +30,8 @@ import type { AdminData, Appointment, ServiceRecord, Audit } from "@/lib/model";
 import { ZONE } from "@/lib/model";
 import type { AdminCommand } from "@/lib/validation";
 import { duration, localDate, localTime, money } from "@/lib/format";
-import { recordTotals, verifiedDeposits } from "@/lib/finance";
+import { appointmentBase, recordTotals, verifiedDeposits } from "@/lib/finance";
+import { appointmentTiming, nextAgendaUpdate, selectAgendaAppointments } from "@/lib/agenda";
 import { businessName } from "@/lib/branding";
 import { Brand } from "./brand";
 import { Dialog } from "./dialog";
@@ -64,8 +65,9 @@ function subscribeMobile(change: () => void) {
   const media = window.matchMedia(mobileQuery); media.addEventListener("change", change);
   return () => media.removeEventListener("change", change);
 }
-export function Admin({ initial }: { initial: AdminData }) {
+export function Admin({ initial, initialNow }: { initial: AdminData; initialNow: number }) {
   const router = useRouter();
+  const [now, setNow] = useState(initialNow);
   const mobile = useSyncExternalStore(subscribeMobile, () => window.matchMedia(mobileQuery).matches, () => false);
   const sidebar = useRef<HTMLElement>(null);
   const [data, setData] = useState(initial),
@@ -87,13 +89,25 @@ export function Admin({ initial }: { initial: AdminData }) {
     [receiptId, setReceiptId] = useState<string | null>(null),
     [menu, setMenu] = useState(false);
   useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    const timer = window.setTimeout(refresh,
+      Math.min(60_000, Math.max(1, nextAgendaUpdate(data.state.appointments, now) - Date.now() + 1)));
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [data.state.appointments, now]);
+  useEffect(() => {
     if (!menu || !mobile) return;
     const previous = document.activeElement as HTMLElement | null;
     sidebar.current?.querySelector<HTMLButtonElement>(".mobile-close")?.focus();
     return () => previous?.focus();
   }, [menu, mobile]);
   const state = data.state,
-    today = DateTime.now().setZone(ZONE).toISODate(),
+    today = DateTime.fromMillis(now).setZone(ZONE).toISODate(),
     selected = state.appointments.find((a) => a.id === detail);
   async function reload() {
     setBusy(true);
@@ -169,26 +183,8 @@ export function Admin({ initial }: { initial: AdminData }) {
       .flatMap((a) => a.lines)
       .filter((l) => !l.employeeId).length,
     pending = state.payments.filter((p) => p.status === "pending");
-  const appointments = state.appointments
-    .filter(
-      (a) =>
-        (status === "all" ||
-          (status === "upcoming" && a.status === "confirmed") ||
-          a.status === status) &&
-        (!filterDate ||
-          DateTime.fromISO(a.start).setZone(ZONE).toISODate() === filterDate) &&
-        (!search ||
-          (
-            a.name +
-            " " +
-            a.phone +
-            " " +
-            a.lines.map((l) => l.category + " " + l.name).join(" ")
-          )
-            .toLowerCase()
-            .includes(search.toLowerCase())),
-    )
-    .sort((a, b) => a.start.localeCompare(b.start));
+  const appointments = selectAgendaAppointments(state.appointments,
+    { status, date: filterDate, search }, now);
 
   return (
     <NoticeContext.Provider value={notice}>
@@ -441,6 +437,7 @@ export function Admin({ initial }: { initial: AdminData }) {
                           <th>Hora y fecha</th>
                           <th>Clienta</th>
                           <th>Servicios</th>
+                          <th className="number">Total base</th>
                           <th>Equipo</th>
                           <th>Estado</th>
                           <th />
@@ -454,6 +451,7 @@ export function Admin({ initial }: { initial: AdminData }) {
                                 {localTime(a.start)}
                               </strong>
                               <small>{localDate(a.start)}</small>
+                              {a.status === "confirmed" && <small className="appointment-timing">{appointmentTiming(a, now)}</small>}
                             </td>
                             <td>
                               <span className="customer-name">
@@ -483,6 +481,7 @@ export function Admin({ initial }: { initial: AdminData }) {
                                 · {a.lines.length} {a.lines.length === 1 ? "servicio" : "servicios"}
                               </small>
                             </td>
+                            <td className="number agenda-total"><strong>{money(appointmentBase(a))}</strong></td>
                             <td>
                               {a.lines.every((l) => l.employeeId) ? (
                                 <span className="tag neutral">Asignado</span>

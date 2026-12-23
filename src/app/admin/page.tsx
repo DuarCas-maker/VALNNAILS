@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
 import { adminSession } from "@/server/security";
 import { runtime, googleConfigured } from "@/server/config";
@@ -10,6 +11,10 @@ import { supabaseStatus } from "@/server/supabase";
 import { passwordConfigured } from "@/server/password-auth";
 import { PasswordLogin } from "@/components/password-login";
 export const dynamic = "force-dynamic";
+async function requestTime() {
+  await connection();
+  return Date.now();
+}
 export default async function AdminPage({
   searchParams,
 }: {
@@ -66,9 +71,11 @@ export default async function AdminPage({
       </main>
     );
   const view = await (await engine()).view(),
-    r = c.demo ? null : await resources();
+    r = c.demo ? null : await resources(),
+    initialNow = await requestTime();
   return (
     <Admin
+      initialNow={initialNow}
       initial={{
         ...view,
         demo: c.demo,
