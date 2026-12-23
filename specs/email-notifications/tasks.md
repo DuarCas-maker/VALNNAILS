@@ -8,3 +8,10 @@
 - [x] T-006 (todos): `npm run check` (160 pruebas), smokes demo/standalone y revisión final aprobados; evidencia en `verification.md` y activación en `rollout.md`.
 
 Publicación, push y correos reales no autorizados en esta entrega.
+
+## Ampliación autorizada posterior
+
+El usuario autorizó publicar/activar y pidió expresamente un correo de prueba. El alcance adicional está en `bugfix-background.md`.
+
+- [ ] T-007 (FR-009, FR-010): corregir arranque independiente de correo, prueba deduplicada con destinatario explícito, checks y publicación.
+- [ ] T-008 (FR-009, FR-010): verificar Gmail autorizado/procesamiento activo y enviar la prueba real al destinatario indicado, sin crear citas ni pagos.

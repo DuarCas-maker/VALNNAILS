@@ -4,6 +4,10 @@ Se envía una confirmación al completar una reserva pública nueva, con fecha y
 
 La administradora recibe un resumen diario a las **20:00 de Colombia** con las atenciones activas de hoy (incluidas las que no tenían reserva), valor realizado, dinero registrado como recibido y saldo de esas atenciones. También incluye las citas confirmadas de mañana y todas las citas listas para confirmar pago, de cualquier fecha. Si las tres secciones están vacías, no se envía.
 
+Con `EMAIL_ENABLED=true` en producción, el proceso de correo arranca también cuando `START_BACKGROUND_JOBS=false`. En ese caso corre solo el procesador de correo; no se activa el barrido general del calendario. El panel muestra **Envíos automáticos activos** cuando está configurado ese procesamiento.
+
+En Conexiones, **Enviar informe de prueba a** permite enviar una copia del informe actual a una dirección explícita. La prueba lleva «Prueba» en el asunto y no cambia el destinatario ni la marca del resumen diario. Se procesa en aproximadamente un minuto; pulsa Actualizar para consultar su resultado. La dirección se guarda únicamente en la cola cifrada y se excluye de sus metadatos administrativos. En demo no se envía.
+
 **Gestionar** abre `/admin?view=checkout`, con el filtro «Listas para confirmar pago» activo. El destino se conserva al ingresar por contraseña o Google. El enlace no sustituye el inicio de sesión.
 
 ## Configuración de Gmail

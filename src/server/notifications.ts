@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { buildConfirmationEmail, buildDailyEmail, type EmailContent } from "@/lib/email-content";
 import { ZONE, type DataState } from "@/lib/model";
 import type { MailJob, NotificationStatus } from "@/lib/notification-status";
+import { notificationBackgroundMode } from "@/lib/notification-status";
 import { runtime } from "./config";
 import { engine } from "./engine";
 import { classifyMailError, gmailAuthorized, sendGmail } from "./gmail";
@@ -28,7 +29,7 @@ export class MailWorker {
       for (const job of jobs.filter(job => job.status === "sending"))
         await this.queue.update(job.id, { status: "uncertain", errorCode: "INTERRUPTED" });
       const due = jobs.filter(job => job.status === "pending" && job.nextAttemptAt <= now)
-        .sort((a, b) => (a.kind === "confirmation" ? 0 : 1) - (b.kind === "confirmation" ? 0 : 1) || a.createdAt.localeCompare(b.createdAt)).slice(0, 5);
+        .sort((a, b) => (a.kind === "digest" ? 1 : 0) - (b.kind === "digest" ? 1 : 0) || a.createdAt.localeCompare(b.createdAt)).slice(0, 5);
       for (const job of due) {
         let to: string, content: EmailContent | null;
         if (job.kind === "confirmation") {
@@ -41,6 +42,14 @@ export class MailWorker {
           }
           to = appointment.email;
           content = buildConfirmationEmail(appointment, state.payments, state.settings.name);
+        } else if (job.kind === "test-report") {
+          if (!job.recipient || Date.parse(job.createdAt) + 86400_000 <= now) {
+            await this.queue.update(job.id, { status: "skipped", errorCode: "OBSOLETE" });
+            continue;
+          }
+          to = job.recipient;
+          content = buildDailyEmail(state, now, options.appUrl, true)!;
+          content.subject = "Prueba · " + content.subject;
         } else {
           if (job.reference !== date) {
             await this.queue.update(job.id, { status: "skipped", errorCode: "OBSOLETE" });
@@ -86,14 +95,17 @@ export async function runNotifications() {
 export async function notificationStatus(): Promise<NotificationStatus> {
   const config = runtime();
   const jobs = config.demo ? [] : await mailQueue().list();
+  const lastTest = jobs.filter(job => job.kind === "test-report").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   return {
     enabled: config.emailEnabled, authorized: await gmailAuthorized(), demo: config.demo,
-    backgroundEnabled: process.env.START_BACKGROUND_JOBS === "true",
+    backgroundEnabled: notificationBackgroundMode(process.env) !== "off",
     pending: jobs.filter(job => job.status === "pending" || job.status === "sending").length,
     sent: jobs.filter(job => job.status === "sent").length,
     failed: jobs.filter(job => job.status === "failed").length,
     uncertain: jobs.filter(job => job.status === "uncertain").length,
     lastDigestAt: jobs.filter(job => job.kind === "digest" && job.sentAt).map(job => job.sentAt!).sort().at(-1) || null,
-    issues: jobs.filter(job => job.status === "failed" || job.status === "uncertain").sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30),
+    lastTestReport: lastTest ? { id: lastTest.id, status: lastTest.status, createdAt: lastTest.createdAt, sentAt: lastTest.sentAt } : null,
+    issues: jobs.filter(job => job.status === "failed" || job.status === "uncertain").sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30)
+      .map(({ recipient, ...job }) => { void recipient; return job; }),
   };
 }

@@ -6,12 +6,16 @@ import { json, failure } from "@/server/http";
 import { checkOrigin, requireAdmin, rateLimit, requestKey } from "@/server/security";
 import { mailQueue } from "@/server/mail-queue";
 import { notificationStatus, runNotifications } from "@/server/notifications";
+import { gmailAuthorized } from "@/server/gmail";
 
 export const dynamic = "force-dynamic";
 const retrySchema = z.object({
-  id: z.string().max(80).regex(/^(confirmation:[a-f0-9-]{36}|digest:\d{4}-\d{2}-\d{2})$/),
+  id: z.string().max(80).regex(/^((confirmation|test-report):[a-f0-9-]{36}|digest:\d{4}-\d{2}-\d{2})$/),
   acknowledgeDuplicateRisk: z.boolean().optional(),
 }).strict();
+const commandSchema = z.union([retrySchema, z.object({
+  type: z.literal("test-report"), key: z.uuid(), to: z.string().trim().max(254).pipe(z.email()),
+}).strict()]);
 
 export async function GET() {
   try {
@@ -45,7 +49,13 @@ export async function POST(request: Request) {
     let body: unknown;
     try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
     catch { throw new AppError("BODY", "Revisa los datos del correo."); }
-    const input = retrySchema.parse(body);
+    const input = commandSchema.parse(body);
+    if ("type" in input) {
+      if (!await gmailAuthorized()) throw new AppError("GMAIL_ACCESS", "Autoriza Gmail antes de enviar una prueba.", 409);
+      const job = await mailQueue().enqueueTestReport(input.key, input.to, Date.now());
+      // Let the periodic worker send it; this also checks automatic processing.
+      return json({ ok: true, id: job.id, status: job.status }, 202);
+    }
     await mailQueue().retry(input.id, input.acknowledgeDuplicateRisk === true, Date.now());
     after(async () => {
       try { await runNotifications(); } catch { /* Background worker resumes the queue. */ }

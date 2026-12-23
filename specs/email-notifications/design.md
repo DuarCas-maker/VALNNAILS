@@ -51,4 +51,6 @@ Pruebas: fechas Colombia y cambio de año, importes y cantidades, vacíos, escap
 
 ## Ajustes encontrados durante verificación
 
+Después del consentimiento real se confirmó Gmail autorizado pero START_BACKGROUND_JOBS apagado en el entorno. La corrección y el envío de prueba solicitado por el usuario están definidos en `bugfix-background.md`. En producción EMAIL_ENABLED activa un timer dedicado al correo si el barrido general está apagado. El destinatario de una prueba es la única dirección guardada, cifrada, en la cola; se elimina al devolver metadatos. La prueba no usa after: su envío real confirma el funcionamiento del ciclo periódico.
+
 El smoke standalone conservaba una aserción de 17 servicios. `git show HEAD:src/lib/catalog.ts` y el catálogo del árbol actual contienen los mismos 20 servicios, y esta entrega no modifica el catálogo. Se actualiza únicamente la expectativa y el mensaje del smoke a 20; se añaden al mismo smoke las barreras de sesión/origen del nuevo endpoint de notificaciones. El fallo fue reproducido antes de corregirlo. No cambia la lógica ni los datos del catálogo.

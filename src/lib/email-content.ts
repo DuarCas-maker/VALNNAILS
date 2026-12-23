@@ -73,9 +73,9 @@ export function dailyEmailReport(state: DataState, now: number) {
     empty: !records.length && !appointments.length && !checkout.length };
 }
 
-export function buildDailyEmail(state: DataState, now: number, appUrl: string): EmailContent | null {
+export function buildDailyEmail(state: DataState, now: number, appUrl: string, includeEmpty = false): EmailContent | null {
   const report = dailyEmailReport(state, now);
-  if (report.empty) return null;
+  if (report.empty && !includeEmpty) return null;
   const brand = businessName(state.settings.name), date = fullDate(report.today);
   const origin = new URL(appUrl);
   if (!["https:", "http:"].includes(origin.protocol)) throw new Error("EMAIL_URL");

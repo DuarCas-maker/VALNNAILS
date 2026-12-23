@@ -43,14 +43,24 @@ export class MailQueue {
       return structuredClone(result);
     });
   }
-  async enqueue(kind: MailJob["kind"], reference: string, now: number) {
+  enqueue(kind: "confirmation" | "digest", reference: string, now: number) {
+    return this.enqueueJob(kind, reference, now);
+  }
+  enqueueTestReport(reference: string, recipient: string, now: number) {
+    return this.enqueueJob("test-report", reference, now, recipient);
+  }
+  private async enqueueJob(kind: MailJob["kind"], reference: string, now: number, recipient?: string) {
     const id = kind + ":" + reference;
     return this.exclusive(async () => {
       const jobs = structuredClone(await this.load());
       const old = jobs.find(job => job.id === id);
-      if (old) return old;
+      if (old) {
+        if (old.recipient !== recipient) throw new AppError("KEY_REUSED", "Esta prueba ya se solicitó con otro destinatario.", 409);
+        return old;
+      }
       const job: MailJob = { id, kind, reference, status: "pending", attempts: 0,
         nextAttemptAt: now, createdAt: new Date(now).toISOString() };
+      if (recipient) job.recipient = recipient;
       jobs.push(job);
       await this.storage.write(jobs);
       this.jobs = jobs;

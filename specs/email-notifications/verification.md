@@ -75,3 +75,15 @@ G0–G5 completos para implementación local. G6 pendiente: no hay autorización
 Mantener volumen y clave; una restauración antigua necesita reconciliar los correos ya enviados. Gmail no garantiza deduplicación por Message-ID: ante resultados ambiguos se exige revisión antes de reintentar. Rechazos recuperables siguen el límite de intentos documentado. El servidor debe mantener una instancia y START_BACKGROUND_JOBS=true para resumen/reintentos.
 
 Siguiente paso: publicar cuando se autorice y seguir `rollout.md` / `docs/correos.md` para activar EMAIL_ENABLED, volver a conectar Google con gmail.send y verificar recepción real.
+
+## Publicación autorizada posterior
+
+El usuario autorizó y reiteró publicar y activar en producción. La integración final se preparó sobre origin/main `8c45991` para conservar el catálogo dinámico ya publicado. `npm run check` en esa copia: **169/169 pruebas**, lint, tipos y build aprobados; smoke standalone aprobado. Respaldo cifrado revisión81 y seis comprobantes completado. No hay migración ni cambio de datos de negocio.
+
+Commit publicado `7cc7a98db5ce810fb39566e3a3ab02fd1bd2cc07`. Postflight 2026-12-23 23:35:10 UTC: ready=true, operational=true, publicSettingsPreserved=true. Configuración de correos activa, comprobada por inicio OAuth de producción solicitando gmail.send y Calendar; endpoint privado 401 sin sesión y 403 con origen ajeno. Catálogo20/categorías8 y wizard preservados. Detalles en `deployment.md`.
+
+G6 de publicación autorizado y ejecutado. Sigue pendiente el consentimiento OAuth de la cuenta y la recepción real: la habilitación de API/scopes en Cloud no sustituye esa reautorización. No se afirma envío operativo completo hasta comprobarla. Notas posteriores conservadas localmente para no provocar otro despliegue solo por documentación.
+
+## Corrección posterior al consentimiento
+
+El usuario completó OAuth y pidió un informe real de prueba a un destino explícito. Observado en Conexiones: Gmail autorizado y cero incidencias, pero programación pausada. Causa y contrato en `bugfix-background.md`. `npm run check` de la corrección: **172/172 pruebas**, lint, tipos y build; smoke standalone correcto. Pruebas nuevas cubren arranque de correo con START_BACKGROUND_JOBS=false, clave/destinatario de prueba inmutables, separación del resumen diario, datos vacíos, caducidad y exclusión del destinatario en la API de estado. Falta comprobar el envío periódico real después de publicar.

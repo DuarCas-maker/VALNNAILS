@@ -5,6 +5,7 @@ import { MailWorker, type MailWorkerOptions } from "../src/server/notifications"
 import { MailDeliveryError } from "../src/server/gmail";
 import type { MailJob } from "../src/lib/notification-status";
 import { initialState } from "../src/lib/catalog";
+import { notificationBackgroundMode } from "../src/lib/notification-status";
 import { EMAIL_PREVIEW_NOW as now, emailAppointment, emailPreviewState } from "./fixtures/email-preview";
 
 const options: MailWorkerOptions = { enabled: true, demo: false, appUrl: "https://agenda.example.test", adminEmail: "admin@example.test" };
@@ -13,6 +14,39 @@ function fixture() {
   const storage = { read: async () => structuredClone(saved), write: async (jobs: MailJob[]) => { saved = structuredClone(jobs); } };
   return { queue: new MailQueue(storage), storage, saved: () => structuredClone(saved) };
 }
+test("correo de producción: EMAIL_ENABLED inicia solo correo aunque el barrido general esté pausado", () => {
+  assert.equal(notificationBackgroundMode({ NODE_ENV: "production", EMAIL_ENABLED: "true", START_BACKGROUND_JOBS: "false" }), "mail");
+  assert.equal(notificationBackgroundMode({ NODE_ENV: "production", EMAIL_ENABLED: "false", START_BACKGROUND_JOBS: "false" }), "off");
+  assert.equal(notificationBackgroundMode({ NODE_ENV: "development", EMAIL_ENABLED: "true", START_BACKGROUND_JOBS: "false" }), "off");
+  assert.equal(notificationBackgroundMode({ NODE_ENV: "production", EMAIL_ENABLED: "true", START_BACKGROUND_JOBS: "true" }), "shared");
+});
+test("informe de prueba: clave única, destinatario inmutable y envío separado del resumen automático", async () => {
+  const f = fixture(), state = emailPreviewState(), sent: { to: string; subject: string }[] = [];
+  const key = "10000000-0000-4000-8000-000000000001";
+  const job = await f.queue.enqueueTestReport(key, "prueba@example.test", now);
+  await f.queue.enqueueTestReport(key, "prueba@example.test", now);
+  await assert.rejects(f.queue.enqueueTestReport(key, "otra@example.test", now), /otro destinatario/);
+  const worker = new MailWorker(f.queue, async (to, content) => { sent.push({ to, subject: content.subject }); });
+  await worker.run(state, now, options);
+  assert.equal(sent.filter(item => item.to === "prueba@example.test").length, 1);
+  assert.equal(sent.filter(item => item.to === options.adminEmail).length, 1);
+  assert.match(sent[0].subject, /^Prueba · /);
+  assert.equal((await f.queue.list()).find(item => item.id === job.id)!.status, "sent");
+  await worker.run(state, now + 60_000, options);
+  assert.equal(sent.length, 2);
+});
+test("informe de prueba: admite día vacío, respeta demo y omite pruebas obsoletas", async () => {
+  const f = fixture(), clock = now - 3600_000;
+  let calls = 0;
+  await f.queue.enqueueTestReport("fresh", "prueba@example.test", clock);
+  await f.queue.enqueueTestReport("old", "prueba@example.test", clock - 86400_000);
+  const worker = new MailWorker(f.queue, async (to, content) => { calls++; assert.equal(to, "prueba@example.test"); assert.match(content.text, /Sin atenciones registradas/); });
+  await worker.run(initialState(), clock, { ...options, demo: true });
+  assert.equal(calls, 0);
+  await worker.run(initialState(), clock, options);
+  assert.equal(calls, 1);
+  assert.equal((await f.queue.list()).find(item => item.reference === "old")!.status, "skipped");
+});
 test("worker correo: horario Colombia, omisión de vacíos y resumen único tras reinicio", async () => {
   const f = fixture(), sent: string[] = [], state = emailPreviewState();
   const worker = new MailWorker(f.queue, async to => { sent.push(to); });
