@@ -1,6 +1,6 @@
 # Verificación — acciones directas
 
-G0–G5 completos para entrega local, 2026-12-23. G6 publicación pendiente de autorización. Datos de QA sintéticos; producción sin modificar.
+G0–G6 completos para esta entrega, 2026-12-23. Publicación autorizada y comprobada. Datos de QA sintéticos; sin mutaciones de registros de producción.
 
 | Verificación | Estado |
 |---|---|
@@ -36,4 +36,14 @@ Menú independiente: commit 9c89ab2, eslint y typecheck correctos, build local e
 
 ## Integración lista para publicar
 
-Se leyó y preservó `origin/main` en `e3da76f`, con Estadísticas v2. Se preparó `release/admin-direct-actions` mediante cherry-pick local de menú y acciones (`c005abc`, `7b5f707`), sin conflictos. `npm run check` ejecutado de nuevo sobre esa rama: lint, tipos, 133/133 pruebas y build correctos, sin advertencias de empaquetado. Las diferencias de CSS incorporadas desde main afectan únicamente Estadísticas; las pantallas de esta entrega conservan el código y estilos verificados. No se incorporó trabajo sin commit del workspace principal. Runbook concreto de backup, push a main, postflight y rollback en `rollout.md`; todos los comandos remotos de publicación siguen propuestos, sin ejecutar.
+Se leyó y preservó `origin/main` en `e3da76f`, con Estadísticas v2. Se preparó `release/admin-direct-actions` mediante cherry-pick local de menú y acciones (`c005abc`, `7b5f707`), sin conflictos. `npm run check` ejecutado de nuevo sobre esa rama: lint, tipos, 133/133 pruebas y build correctos, sin advertencias de empaquetado. Las diferencias de CSS incorporadas desde main afectan únicamente Estadísticas; las pantallas de esta entrega conservan el código y estilos verificados. No se incorporó trabajo sin commit del workspace principal. Runbook concreto de backup, push a main, postflight y rollback en `rollout.md`; la ejecución autorizada se registra a continuación.
+
+## Publicación ejecutada — 2026-12-23
+
+El usuario autorizó expresamente subir a main y desplegar VALNNAILS, incluida la reorganización del menú. Se ejecutó el respaldo con el código de la rama aislada y la configuración privada cargada internamente: revisión 71 y seis comprobantes, folder privado `backups/2026-12-23T06-33-27-926Z-8de0bb53-c2e3-445b-ae4d-fd1f0c22a70c`.
+
+Push ejecutado sin force: `e3da76f → dca077b82f147a21586e8a8c402cffb20b79c8b8` en main. Se confirmó el SHA remoto después del despliegue. No se publicó el trabajo concurrente sin commit del workspace principal. El push activó la actualización automática; el asset administrativo pasó de `page-04e61ae7da8c08e1.js` a `page-70d2172bc98aa073.js`.
+
+Postflight 06:36:02 UTC, reconfirmado saludable 06:36:29 UTC: health 200/status ok, formulario y login 200, admin y comprobantes sin sesión 401. Se comprobaron en los archivos servidos el menú completo en el orden pedido, Asignar turno, Confirmar pago, Reagendar, Ver detalles, Registrar pago, Pendiente de pago, la explicación para citas futuras y CSS de tarjetas/modal. El formulario público conserva botón externo, reservas habilitadas e intervalos de 30 minutos; el visor de comprobantes sigue incluido.
+
+Resultado: desplegado y verificado por HTTP y contenido del nuevo asset. Evidencia privada sin datos de clientas en `.data/release-checks/admin-actions-deployment.json`. No se crearon/modificaron citas, servicios ni pagos reales, ni se cambiaron variables, esquema, DNS o volumen. La comparación exacta con un bundle local no resultó coincidente; la verificación utilizó el SHA de main y los contenidos distintivos del nuevo asset. No se inspeccionaron logs internos de Dokploy ni se probó Calendar/iPhone físico; se mantienen esos límites de verificación.
