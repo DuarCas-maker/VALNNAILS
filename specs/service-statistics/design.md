@@ -36,3 +36,17 @@ Carga diferida con mensaje `role=status`; sin actividad se explica cómo cambiar
 La validez de realizado depende del registro final administrativo existente, no de que la hora de cita haya pasado. El resumen no constituye caja ni rentabilidad. Pruebas unitarias para límites temporales, offsets Colombia, valores históricos/extras, cantidades, anulaciones/cancelaciones, no duplicar vínculos, saldos, agrupaciones y entradas vacías. Verificación de integración por UI en demo aislada con datos ficticios; lint, tipos, suite y build. Línea base: 112 tests, 109 pasan y 3 fallan por `EPERM link` en configuradores dentro del sandbox Windows, antes de implementar.
 
 Rollback local: retirar componente/opción, módulo, estilos acotados y dependencia con npm; no hay datos que restaurar. No se publica ni despliega en esta tarea.
+
+## Diseño vigente v2 — CR-001
+
+Las reglas siguientes sustituyen la agregación histórica de demanda independiente y la presentación mixta de v1. `StatisticsMode = scheduled | performed`; `buildStatistics(state, range, now, mode)` inicia por defecto scheduled. Ambas ramas siguen calculando el resumen global del período para las tarjetas. Solo el conjunto seleccionado aporta a mapas de categoría/servicio/empleada; los rankings ordenan los mismos mapas por cantidad o valor.
+
+Cobrado suma `recordTotals(state, record).paid` una vez por registro activo del período; pendiente conserva `.balance`. No se aplica tope al cobrado si hay saldo a favor, ni se suman abonos pendientes/rechazados o de futuras sin registro activo. La fecha es la de realización del servicio, no la fecha de creación/edición del pago.
+
+El selector pasa modo a la agregación y a cada gráfico. Las tablas diarias contienen solo la columna del modo elegido y los títulos describen agendado o realizado. Tres tarjetas se mantienen independientes del modo, bajo un resumen del período.
+
+`LabelList` dentro de la única Line/Bar activa: importes compactos, enteros o porcentajes; halo blanco para legibilidad. Se omiten etiquetas de días sin servicio y se muestran ceros cuando sí existe servicio gratuito. Barras horizontales reservan margen derecho para sus etiquetas. En series diarias con etiquetas próximas se da ancho mínimo al área SVG y scroll horizontal contenido; al cambiar período/modo se posiciona cerca del primer dato para evitar una vista inicial de días vacíos. Tabla completa y tooltips siguen disponibles.
+
+Las dos tarjetas de gráficos diarios reciben clase wide y `grid-column: 1 / -1`, en la rejilla existente de dos columnas. Los restantes cuatro gráficos siguen en parejas cuando el ancho lo permite. Tarjetas KPI en tres columnas, apiladas en móvil. Sin tocar layout de otros módulos ni añadir bibliotecas.
+
+Pruebas: casos de modo/cohorte y cobrado con datos distintos a valor final, ceros, vínculos, anulaciones y anticipos; render e interacción de tres tarjetas, seis gráficos/etiquetas y teclado; geometría y capturas si la herramienta las permite. Evidencia nueva en verification-v2.md. Rollback de código a v1 sin modificar datos.

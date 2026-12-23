@@ -81,17 +81,20 @@ test("estadísticas: Remiendos cuenta una atención de servicio, agrupa variante
   assert.equal(report.demand.service[0].label, "Remiendos");
 });
 
-test("estadísticas: demanda histórica por servicio/categoría excluye canceladas y se ordena por cantidad", () => {
+test("estadísticas v2: modo Agendado aplica futuros a ambos rankings, categorías y equipo", () => {
   const state = initialState(true);
   const feet: ServiceLine = line({ serviceId: "semi-pies", name: "Pies" });
   state.appointments = [appointment("old", { status: "completed", lines: [feet] }),
     appointment("past", { start: "2026-12-20T09:00:00-05:00" }), appointment("future"),
     appointment("cancelled", { status: "cancelled" })];
   const report = buildStatistics(state, range, now);
-  assert.equal(report.demand.category[0].count, 3);
+  assert.equal(report.demand.category[0].count, 1);
   assert.equal(report.demand.service[0].id, "semi-manos");
-  assert.equal(report.demand.service[0].count, 2);
-  assert.equal(report.demand.service[1].count, 1);
+  assert.equal(report.demand.service[0].count, 1);
+  assert.equal(report.demand.service.length, 1);
+  assert.equal(report.revenue.service[0].valueCOP, 50000);
+  assert.equal(report.categories[0].sharePercent, 100);
+  assert.equal(report.employees[0].count, 1);
   assert.equal(report.summary.scheduledServices, 1);
 });
 
@@ -101,7 +104,7 @@ test("estadísticas: facturación histórica, participación y equipo incluyen i
   state.records = [record("r", { lines: [line({ baseCOP: 10000, extraCOP: 10000, employeeId: "old" }),
     line({ serviceId: "rubber", category: "Base rubber", name: "Base rubber", baseCOP: 60000, extraCOP: 20000 })] })];
   state.services.find(s => s.id === "semi-manos")!.baseCOP = 999999;
-  const report = buildStatistics(state, range, now);
+  const report = buildStatistics(state, range, now, "performed");
   assert.equal(report.revenue.service[0].id, "rubber");
   assert.equal(report.revenue.service[0].valueCOP, 80000);
   assert.equal(report.categories[0].sharePercent, 80);
@@ -131,7 +134,7 @@ test("estadísticas: vacío, precios cero y días sin actividad permanecen finit
   assert.equal(empty.summary.averageCOP, 0);
   assert.deepEqual(empty.categories, []);
   state.records = [record("free", { lines: [line({ baseCOP: 0 })] })];
-  const free = buildStatistics(state, range, now);
+  const free = buildStatistics(state, range, now, "performed");
   assert.equal(free.categories[0].sharePercent, 0);
   assert.equal(free.summary.attentions, 1);
   assert.equal(free.summary.balanceCOP, 0);
@@ -152,4 +155,47 @@ test("estadísticas: fechas inválidas, inversión y rangos excesivos se rechaza
   }
   assert.equal(validateStatisticsRange({ from: "2024-01-01", to: "2024-12-31" }), null);
   assert.equal(validateStatisticsRange(range), null);
+});
+
+test("estadísticas v2: Realizado aplica registros activos a todos los rankings y no mezcla futuras ni anuladas", () => {
+  const state = initialState(true);
+  state.appointments = [appointment("future", { lines: [line({ serviceId: "rubber", category: "Base rubber", baseCOP: 90000 })] })];
+  state.records = [record("done", { lines: [line({ baseCOP: 40000, extraCOP: 5000, employeeId: "done-worker" })] }),
+    record("annulled", { status: "annulled", lines: [line({ baseCOP: 999999 })] })];
+  const report = buildStatistics(state, range, now, "performed");
+  assert.equal(report.mode, "performed");
+  assert.deepEqual(report.demand.service.map(row => row.id), ["semi-manos"]);
+  assert.equal(report.demand.service[0].count, 1);
+  assert.equal(report.revenue.category[0].valueCOP, 45000);
+  assert.equal(report.categories[0].sharePercent, 100);
+  assert.deepEqual(report.employees.map(row => row.id), ["done-worker"]);
+  assert.equal(report.summary.scheduledCOP, 90000);
+});
+
+test("estadísticas v2: tres tarjetas conservan resumen al alternar modo; cobrado es dinero recibido de realizadas", () => {
+  const state = initialState(true);
+  state.appointments = [appointment("future")];
+  state.records = [record("done", { appointmentId: "done-appointment", collectedCOP: 10000 }),
+    record("annulled", { status: "annulled", collectedCOP: 50000 }), record("outside", { date: "2026-11-30", collectedCOP: 50000 })];
+  state.payments = [
+    { id: "paid", appointmentId: "done-appointment", recordId: "done", amountCOP: 15000, receiptId: null, status: "verified", createdAt: "2026-11-01", updatedAt: "" },
+    { id: "pending", appointmentId: "done-appointment", recordId: "done", amountCOP: 15000, receiptId: null, status: "pending", createdAt: "", updatedAt: "" },
+    { id: "rejected", appointmentId: "done-appointment", recordId: "done", amountCOP: 15000, receiptId: null, status: "rejected", createdAt: "", updatedAt: "" },
+    { id: "future-deposit", appointmentId: "future", recordId: null, amountCOP: 20000, receiptId: null, status: "verified", createdAt: "2026-12-22", updatedAt: "" },
+  ];
+  const scheduled = buildStatistics(state, range, now, "scheduled"), performed = buildStatistics(state, range, now, "performed");
+  assert.deepEqual(scheduled.summary, performed.summary);
+  assert.equal(scheduled.summary.scheduledCOP, 50000);
+  assert.equal(scheduled.summary.collectedCOP, 25000);
+  assert.equal(scheduled.summary.balanceCOP, 25000);
+  assert.equal(scheduled.summary.performedCOP, 50000);
+});
+
+test("estadísticas v2: excedente recibido no se recorta al valor final y una atención sin reserva conserva el cobro", () => {
+  const state = initialState(true);
+  state.records = [record("walkin", { collectedCOP: 70000 })];
+  const report = buildStatistics(state, range, now, "performed");
+  assert.equal(report.summary.collectedCOP, 70000);
+  assert.equal(report.summary.performedCOP, 50000);
+  assert.equal(report.summary.balanceCOP, 0);
 });

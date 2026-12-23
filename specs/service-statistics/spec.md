@@ -8,7 +8,7 @@ La administradora necesita comparar valor y cantidad de servicios futuros y real
 
 No incluye pagos nuevos, contabilidad de caja por fecha de ingreso, costos/rentabilidad, cambios de esquema, exportaciones, push o despliegue. Se utilizan los datos administrativos ya autorizados; no se requieren migraciones ni llamadas externas para consultar las estadísticas.
 
-## Requisitos y aceptación
+## Requisitos y aceptación v1 (histórico; v2 al final)
 
 | FR | Requisito | AC verificable |
 |---|---|---|
@@ -45,3 +45,18 @@ No incluye pagos nuevos, contabilidad de caja por fecha de ingreso, costos/renta
 | 6 | 1 | Alcance: A primeras seis gráficas + tarjetas / B cuatro / C otra | A | A |
 
 Sin supuestos de negocio pendientes. Las reglas técnicas de rango y carga están definidas en design.md.
+
+## Versión v2 vigente — CR-001
+
+Solicitud y respuestas 7–9 confirmadas en [CR-001](changes/CR-001-mode-labels-summary.md). Sustituyen la presentación mixta y las cuatro tarjetas de v1. Se conserva FR-001 (períodos, fechas y acceso), así como snapshots, conteo de Remiendos y reglas temporales.
+
+| FR | Requisito vigente | AC |
+|---|---|---|
+| FR-002/003 v2 | Valor y cantidad diarios muestran solo Agendado o solo Realizado según selección. | AC-002/003 v2: cambiar modo cambia ambas series, tablas y totales del gráfico; no mezcla datos del otro conjunto. |
+| FR-004/005/006 v2 | Rankings, categorías y empleadas usan el mismo conjunto del modo. | AC-004/005/006 v2: Agendado excluye citas pasadas/canceladas/completadas y datos realizados; Realizado incluye solo registros activos. Cantidad y valor cuadran con su resumen. Categoría/variante y valor/cantidad siguen disponibles. |
+| FR-007 v2 | Tres tarjetas: Total agendado, Total cobrado, Pendiente por cobrar. | AC-007 v2: cobrado usa paid de registros activos del período (abonos verificados + collectedCOP); pendiente usa balance; se excluyen anticipos sin realización, abonos pendientes/rechazados y registros anulados. Tarjetas mantienen ambos totales al cambiar el modo de las gráficas. |
+| FR-009 | Selector grande Agendado/Realizado con estado visible y acceso por teclado; inicia Agendado. | AC-009: los seis gráficos cambian juntos, con títulos/textos adecuados y sin perder el rango ni la agrupación elegida. |
+| FR-010 | Etiquetas visibles de valores en todos los gráficos, además de tooltips/tablas. | AC-010: valores COP, cantidades y porcentajes legibles; días sin servicios no repiten etiquetas cero, servicios gratuitos sí muestran $0; rangos densos disponen de scroll controlado. |
+| FR-011 | Dos gráficos diarios de ancho completo, uno debajo del otro; cuatro gráficos de barras en parejas en escritorio. | AC-011: CSS/DOM a 360/768/1280 sin desbordar la página; tres tarjetas principales. |
+
+Las preguntas 7–9 y sus respuestas se conservan en CR-001. No hay nuevas dependencias, migraciones ni permiso de despliegue implícito.

@@ -10,17 +10,31 @@ import { money } from "../src/lib/format";
 import { statisticsPreviewState } from "./fixtures/statistics-preview";
 
 const now = DateTime.fromISO("2026-12-23T10:00:00-05:00").toMillis();
-test("estadísticas UI: seis gráficas con datos accesibles y tarjetas coherentes sin nombres/contactos de clientas", () => {
+test("estadísticas UI v2: tres tarjetas, Agendado inicial y seis gráficas sin datos de clientas", () => {
   const state = statisticsPreviewState(now);
   const report = buildStatistics(state, statisticsPresetRange("month", now), now);
   const html = renderToStaticMarkup(createElement(AdminStatistics, { state, now }));
-  assert.equal((html.match(/class="admin-panel statistics-panel"/g) || []).length, 6);
+  assert.equal((html.match(/class="admin-panel statistics-panel(?: statistics-panel-wide)?"/g) || []).length, 6);
+  assert.equal((html.match(/statistics-panel-wide/g) || []).length, 2);
+  assert.equal((html.match(/class="statistics-card"/g) || []).length, 3);
   assert.equal((html.match(/class="statistics-data"/g) || []).length, 6);
   assert.match(html, /Agrupar rankings/);
   assert.match(html, /Por variante/);
   assert.match(html, /Sin asignar/);
   assert.match(html, /Profesional histórica \(inactiva\)/);
-  assert(html.includes(money(report.summary.performedCOP)));
+  assert.match(html, /aria-label="Agendado" aria-pressed="true"/);
+  assert.match(html, /aria-label="Realizado" aria-pressed="false"/);
+  assert.match(html, /Total agendado/);
+  assert.match(html, /Total cobrado/);
+  assert.match(html, /Pendiente por cobrar/);
+  assert.match(html, /Servicios más agendados/);
+  assert.match(html, /Servicios con mayor valor agendado/);
+  assert.match(html, /Agenda por empleada/);
+  assert(!html.includes("Servicios que más facturan"));
+  assert(!html.includes("Promedio por atención"));
+  assert(!html.includes("Atenciones realizadas"));
+  assert(html.includes(money(report.summary.scheduledCOP)));
+  assert(html.includes(money(report.summary.collectedCOP)));
   assert(html.includes(money(report.summary.balanceCOP)));
   assert(!html.includes("Clienta ficticia"));
   assert(!html.includes("+5700000000"));

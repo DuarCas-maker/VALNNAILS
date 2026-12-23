@@ -2612,19 +2612,28 @@ html:has(dialog[open]) { overflow: hidden; }
 .statistics-filter-grid { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1.1fr; gap: 16px; align-items: end; }
 .statistics-filter-grid .field { margin: 0; }
 .statistics-filter-grid input, .statistics-filter-grid select { min-width: 0; font-size: 13px; }
+.statistics-mode-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0 0 26px; }
+.statistics-mode-selector button { display: flex; align-items: center; gap: 15px; min-height: 84px; padding: 18px 22px; border: 2px solid var(--line); border-radius: 10px; background: var(--white); color: var(--primary); text-align: left; }
+.statistics-mode-selector button > span { display: grid; gap: 3px; }
+.statistics-mode-selector button strong { font-size: 18px; }
+.statistics-mode-selector button small { font-size: 12px; }
+.statistics-mode-selector button svg { flex-shrink: 0; }
+.statistics-mode-selector button[aria-pressed="true"] { background: var(--primary); color: var(--white); border-color: var(--primary); box-shadow: inset 0 -4px 0 var(--lavender); }
+.statistics-mode-selector button[aria-pressed="false"]:hover { background: var(--soft); border-color: var(--lavender); }
 .statistics-period { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin: 18px 0 0; }
 .statistics-period svg { flex-shrink: 0; }
 .statistics-filters .error-message { margin: 16px 0 0; }
-.statistics-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.statistics-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); padding: 22px 20px; min-width: 0; }
+.statistics-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.statistics-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); padding: 26px 22px; min-width: 0; }
 .statistics-card > span { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .statistics-card svg { flex-shrink: 0; color: var(--primary); }
-.statistics-card > strong { display: block; font-family: var(--serif); font-size: clamp(25px, 2.3vw, 36px); font-weight: 400; line-height: 1.2; margin: 17px 0 9px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.statistics-card > strong { display: block; font-family: var(--serif); font-size: clamp(30px, 2.8vw, 42px); font-weight: 400; line-height: 1.2; margin: 20px 0 11px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .statistics-card small { color: var(--muted); font-size: 11px; }
 .statistics-definition { border-left: 3px solid var(--lavender); padding: 2px 0 2px 16px; }
 .statistics-definition strong { color: var(--primary); font-size: 12px; }
 .statistics-definition p { color: var(--muted); font-size: 12px; margin: 5px 0 0; max-width: 900px; }
 .statistics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 22px; }
+.statistics-panel-wide { grid-column: 1 / -1; }
 .statistics-panel-heading { display: flex; align-items: start; justify-content: space-between; gap: 14px; min-height: 80px; }
 .statistics-panel-heading > div { min-width: 0; }
 .statistics-panel-heading h2 { font-size: 25px; margin: 0 0 10px; }
@@ -2637,6 +2646,9 @@ html:has(dialog[open]) { overflow: hidden; }
 .statistics-key { display: inline-block; width: 20px; border-top: 3px solid var(--primary); }
 .statistics-key.scheduled { border-color: var(--statistics-scheduled); border-top-style: dashed; }
 .statistics-chart { width: 100%; min-width: 0; }
+.statistics-timeline-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; padding-top: 4px; }
+.statistics-data-label { font-weight: 600; font-variant-numeric: tabular-nums; }
+.statistics-timeline-scroll:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; border-radius: 4px; }
 .statistics-chart .recharts-wrapper:focus-visible, .statistics-chart .recharts-surface:focus-visible, .statistics-data summary:focus-visible, .statistics-table-scroll:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; border-radius: 4px; }
 .statistics-empty { min-height: 280px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; padding: 30px 18px; border-radius: 8px; background: var(--paper); margin: 8px 0 12px; color: var(--muted); }
 .statistics-empty svg { color: var(--primary); }
@@ -2655,9 +2667,11 @@ html:has(dialog[open]) { overflow: hidden; }
 .statistics-measure { display: grid; gap: 5px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
 .statistics-measure select { width: 155px; padding: 8px; font-size: 12px; }
 @media (max-width: 1200px) {
-  .statistics-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .statistics-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .statistics-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  .statistics-cards { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
   .statistics-module { gap: 16px; }
@@ -2667,10 +2681,10 @@ html:has(dialog[open]) { overflow: hidden; }
   .statistics-filter-grid input, .statistics-filter-grid select, .statistics-measure select { font-size: 16px; }
   .statistics-intro h2 { font-size: 27px; }
   .statistics-cards { gap: 10px; }
-  .statistics-card { padding: 17px 12px; }
+  .statistics-card { padding: 20px 16px; }
   .statistics-card > span { font-size: 11px; gap: 5px; }
   .statistics-card > span svg { width: 15px; }
-  .statistics-card > strong { font-size: 25px; }
+  .statistics-card > strong { font-size: 32px; }
   .statistics-card small { font-size: 10px; }
   .statistics-panel-heading { flex-wrap: wrap; gap: 0; min-height: 0; }
   .statistics-panel-heading h2 { font-size: 25px; }
@@ -2680,4 +2694,9 @@ html:has(dialog[open]) { overflow: hidden; }
   .statistics-highlights strong { font-size: 19px; }
   .statistics-period { font-size: 11px; align-items: start; }
   .statistics-period svg { margin-top: 2px; }
+  .statistics-mode-selector { gap: 10px; margin-bottom: 22px; }
+  .statistics-mode-selector button { min-height: 88px; padding: 13px 10px; gap: 8px; }
+  .statistics-mode-selector button strong { font-size: 15px; }
+  .statistics-mode-selector button small { font-size: 10px; line-height: 1.4; }
+  .statistics-mode-selector button svg { width: 19px; }
 }

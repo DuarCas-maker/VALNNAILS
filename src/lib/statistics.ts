@@ -5,6 +5,7 @@ import { ZONE, type DataState, type ServiceLine } from "./model";
 export interface StatisticsRange { from: string; to: string }
 export type StatisticsPreset = "month" | "last30" | "next30";
 export type StatisticsGrouping = "category" | "service";
+export type StatisticsMode = "scheduled" | "performed";
 export interface StatisticsRow {
   id: string;
   label: string;
@@ -21,6 +22,7 @@ export interface DailyStatistics {
   performedCount: number;
 }
 export interface StatisticsReport {
+  mode: StatisticsMode;
   daily: DailyStatistics[];
   summary: {
     scheduledCOP: number;
@@ -32,6 +34,7 @@ export interface StatisticsReport {
     attentions: number;
     averageCOP: number;
     balanceCOP: number;
+    collectedCOP: number;
   };
   demand: Record<StatisticsGrouping, StatisticsRow[]>;
   revenue: Record<StatisticsGrouping, StatisticsRow[]>;
@@ -71,7 +74,7 @@ function sorted(rows: Rows, measure: "count" | "valueCOP", totalCOP = 0): Statis
     .sort((a, b) => b[measure] - a[measure] || a.label.localeCompare(b.label, "es") || a.id.localeCompare(b.id));
 }
 
-export function buildStatistics(state: DataState, range: StatisticsRange, now: number): StatisticsReport {
+export function buildStatistics(state: DataState, range: StatisticsRange, now: number, mode: StatisticsMode = "scheduled"): StatisticsReport {
   const error = validateStatisticsRange(range);
   if (error) throw new RangeError(error);
   const daily = new Map<string, DailyStatistics>();
@@ -82,29 +85,34 @@ export function buildStatistics(state: DataState, range: StatisticsRange, now: n
   }
   const services = new Map(state.services.map(service => [service.id, service]));
   const employees = new Map(state.employees.map(employee => [employee.id, employee]));
-  const demandCategory: Rows = new Map(), demandService: Rows = new Map();
-  const revenueCategory: Rows = new Map(), revenueService: Rows = new Map(), team: Rows = new Map();
+  const categoryRows: Rows = new Map(), serviceRows: Rows = new Map(), team: Rows = new Map();
   const summary: StatisticsReport["summary"] = {
     scheduledCOP: 0, scheduledServices: 0, scheduledNails: 0, performedCOP: 0,
-    performedServices: 0, performedNails: 0, attentions: 0, averageCOP: 0, balanceCOP: 0,
+    performedServices: 0, performedNails: 0, attentions: 0, averageCOP: 0, balanceCOP: 0, collectedCOP: 0,
   };
   const serviceLabel = (line: ServiceLine) => line.category === "Remiendos" ? "Remiendos"
     : `${line.category} · ${services.get(line.serviceId)?.name || line.name}`;
+  const addSelectedLine = (line: ServiceLine, value: number) => {
+    add(categoryRows, line.category, line.category, line, value);
+    add(serviceRows, line.serviceId, serviceLabel(line), line, value);
+    const employee = line.employeeId ? employees.get(line.employeeId) : undefined;
+    const label = employee ? employee.name + (employee.active ? "" : " (inactiva)")
+      : line.employeeId ? "Profesional no disponible" : "Sin asignar";
+    add(team, line.employeeId || "", label, line, value);
+  };
   for (const appointment of state.appointments) {
-    if (appointment.status === "cancelled") continue;
+    if (appointment.status !== "confirmed") continue;
     const start = DateTime.fromISO(appointment.start, { zone: ZONE }).setZone(ZONE);
     const day = daily.get(start.toISODate() || "");
     if (!day) continue;
-    const future = appointment.status === "confirmed" && start.toMillis() > now;
+    if (start.toMillis() <= now) continue;
     for (const line of appointment.lines) {
-      add(demandCategory, line.category, line.category, line, line.baseCOP);
-      add(demandService, line.serviceId, serviceLabel(line), line, line.baseCOP);
-      if (!future) continue;
       day.scheduledCOP += line.baseCOP;
       day.scheduledCount++;
       summary.scheduledCOP += line.baseCOP;
       summary.scheduledServices++;
       if (line.category === "Remiendos") summary.scheduledNails += line.quantity ?? 1;
+      if (mode === "scheduled") addSelectedLine(line, line.baseCOP);
     }
   }
   for (const record of state.records) {
@@ -112,7 +120,9 @@ export function buildStatistics(state: DataState, range: StatisticsRange, now: n
     const day = daily.get(record.date);
     if (!day) continue;
     summary.attentions++;
-    summary.balanceCOP += recordTotals(state, record).balance;
+    const totals = recordTotals(state, record);
+    summary.balanceCOP += totals.balance;
+    summary.collectedCOP += totals.paid;
     for (const line of record.lines) {
       const value = line.baseCOP + line.extraCOP;
       day.performedCOP += value;
@@ -120,20 +130,16 @@ export function buildStatistics(state: DataState, range: StatisticsRange, now: n
       summary.performedCOP += value;
       summary.performedServices++;
       if (line.category === "Remiendos") summary.performedNails += line.quantity ?? 1;
-      add(revenueCategory, line.category, line.category, line, value);
-      add(revenueService, line.serviceId, serviceLabel(line), line, value);
-      const employee = line.employeeId ? employees.get(line.employeeId) : undefined;
-      const label = employee ? employee.name + (employee.active ? "" : " (inactiva)")
-        : line.employeeId ? "Profesional no disponible" : "Sin asignar";
-      add(team, line.employeeId || "", label, line, value);
+      if (mode === "performed") addSelectedLine(line, value);
     }
   }
   summary.averageCOP = summary.attentions ? summary.performedCOP / summary.attentions : 0;
-  const categories = sorted(revenueCategory, "valueCOP", summary.performedCOP);
+  const selectedValue = mode === "scheduled" ? summary.scheduledCOP : summary.performedCOP;
+  const categories = sorted(categoryRows, "valueCOP", selectedValue);
   return {
-    daily: Array.from(daily.values()), summary,
-    demand: { category: sorted(demandCategory, "count"), service: sorted(demandService, "count") },
-    revenue: { category: categories, service: sorted(revenueService, "valueCOP", summary.performedCOP) },
-    categories, employees: sorted(team, "valueCOP", summary.performedCOP),
+    mode, daily: Array.from(daily.values()), summary,
+    demand: { category: sorted(categoryRows, "count"), service: sorted(serviceRows, "count") },
+    revenue: { category: categories, service: sorted(serviceRows, "valueCOP", selectedValue) },
+    categories, employees: sorted(team, "valueCOP", selectedValue),
   };
 }

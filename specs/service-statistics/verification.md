@@ -1,6 +1,6 @@
 # Verificación — Estadísticas
 
-2026-12-23 · entorno local Windows. No hay operaciones remotas ni despliegue.
+2026-12-23 · implementación local Windows y publicación posterior autorizada en producción. Evidencia de cada fase por separado.
 
 ## Línea base antes de implementar
 
@@ -73,7 +73,7 @@ Revisión propia con `safe-code-review`: cálculos y estados trazados hasta `rec
 - `tests/statistics.test.ts`, `tests/statistics-render.test.ts`, `tests/fixtures/statistics-preview.ts`: pruebas y fixture ficticio.
 - `docs/estadisticas.md`, `specs/service-statistics/`: guía, requisitos, diseño, decisión y evidencia.
 
-Next dev genera referencias de tipos en next-env.d.ts y tsconfig.json para QA; esos archivos ya figuraban con cambios locales al descubrir el repositorio. Se conservan las entradas de QA preexistentes. No se hicieron commits, push, migraciones remotas o despliegues.
+Next dev genera referencias de tipos en next-env.d.ts y tsconfig.json para QA; esos archivos ya figuraban con cambios locales al descubrir el repositorio. Se conservan las entradas de QA preexistentes. Durante la implementación inicial no se hicieron commits, push, migraciones remotas o despliegues. La publicación posterior autorizada se registra abajo.
 
 Rollback: retirar navegación/componente/módulo y estilos acotados; quitar las dos dependencias con npm. No cambia datos persistidos y no requiere reversión de base de datos.
 
@@ -81,4 +81,21 @@ Rollback: retirar navegación/componente/módulo y estilos acotados; quitar las 
 
 El usuario autoriza explícitamente esta publicación con «Publica cambios en producción». Destino y reversión en [deployment-runbook.md](deployment-runbook.md). Preflight nuevo `npm run check` completado con exit 0: lint, tipos, 124/124 tests y build. Base remota `b92dafd` coincide con HEAD antes de crear `feat/service-statistics`.
 
-Línea base remota 2026-12-23 05:42:52 UTC: estado operativo correcto, recursos nuevos de Estadísticas aún ausentes, API administrativa y comprobantes anónimos 401. No se realizaron migraciones ni cambios de configuración. El resultado final del despliegue se añadirá después del postflight; este apartado no declara todavía éxito de publicación.
+Línea base remota 2026-12-23 05:42:52 UTC: estado operativo correcto, recursos nuevos de Estadísticas aún ausentes, API administrativa y comprobantes anónimos 401. No se realizaron migraciones ni cambios de configuración.
+
+## Resultado de publicación
+
+Ejecutado `git push origin HEAD:refs/heads/main`, fast-forward `b92dafd..185c0ab`, SHA `185c0ab7961774f07694c90f7bc52d24f9643975`. Se publicaron únicamente los 16 archivos revisados de Estadísticas y sus dependencias/documentación. Se preservaron fuera del commit los cambios locales ajenos y generados de QA. Dokploy publica automáticamente esa rama en https://valnnails.brant--co.com.
+
+Postflight **2026-12-23 05:45:06 UTC / 00:45:06 Bogotá**:
+
+- `node .data/tools/check-statistics-release.mjs --commit 185c0ab7961774f07694c90f7bc52d24f9643975` → exit 0, **ready: true**.
+- Health, formulario, login y API pública HTTP 200; API administrativa y comprobantes anónimos HTTP 401; modo real.
+- Asset administrativo nuevo `/_next/static/chunks/app/admin/page-105b50431af6aa47.js`; menú Estadísticas y CSS adaptables presentes.
+- Bundle diferido exacto `/_next/static/chunks/813.e28fc0768fef0b07.js` HTTP 200; contiene las seis gráficas, selector categoría/variante, fechas, producción por empleada y tablas de datos.
+- Preservados totales/etiquetas temporales de agenda, visor/descarga de comprobantes y submit de reservas. Configuración pública igual a la línea base: 20 servicios, disponible=true, intervalo30min.
+- Evidencia sin datos privados: `.data/release-checks/service-statistics-baseline.json` y `service-statistics-postflight.json`.
+
+No se ejecutaron migraciones, cambios de infraestructura/configuración, creación de reservas o cobros, ni restauración de datos. La gestión autenticada se probó en demo ficticia; no se abrió información de clientas reales en producción. La captura visual sigue pendiente por limitación de la herramienta. GitHub no devuelve checks para este commit; no se inspeccionaron logs internos de Dokploy/SSH y se declara éxito por la versión efectivamente servida y el smoke público, sin inventar estado interno de job.
+
+Rollback disponible: revertir únicamente `185c0ab` y publicar la reversa, manteniendo datos/configuración actuales. No requiere SQL ni restauración de respaldo. Las notas de postflight se conservan localmente como evidencia posterior; no se provoca un segundo reinicio por publicar solo documentación operativa.
