@@ -1,0 +1,52 @@
+.actions {
+  display: grid;
+  gap: 8px;
+  min-width: 180px;
+  max-width: 240px;
+}
+.actions button { min-height: 44px; padding: 10px 12px; font-size: 12px; white-space: normal; }
+.actions .details { justify-content: center; min-height: 44px; }
+.help, .explanation { font-size: 12px; line-height: 1.7; color: var(--muted); margin: 6px 0 12px; }
+.help { margin: 0; }
+.customer { display: grid; gap: 6px; margin: 0 0 14px; overflow-wrap: anywhere; }
+.customer strong { font-size: 17px; }
+.customer span { font-size: 13px; color: var(--muted); }
+.assignment select, .fields input { width: 100%; min-width: 0; min-height: 44px; }
+.assignment .field { overflow-wrap: anywhere; }
+.fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.paymentTotals { display: grid; gap: 10px; background: var(--soft); border-radius: var(--radius); padding: 14px; margin: 16px 0; }
+.paymentTotals div, .remaining { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; }
+.paymentTotals dd { margin: 0; font-weight: bold; font-variant-numeric: tabular-nums; }
+.paymentTotals div:last-child { padding-top: 12px; border-top: 1px solid var(--line); color: var(--primary); }
+.remaining { margin-top: 20px; line-height: 1.7; }
+.fullBalance { width: 100%; min-height: 44px; white-space: normal; }
+.recordTable { min-width: 850px; }
+.recordTable th, .recordTable td { padding-inline: 8px; }
+.recordActions { display: grid; gap: 10px; min-width: 140px; }
+.recordActions > button { min-height: 44px; padding: 10px 12px; font-size: 12px; }
+.recordCorrections { display: flex; gap: 16px; flex-wrap: wrap; }
+.recordCorrections button { min-height: 44px; font-size: 12px; }
+.checkoutNote { grid-column: 1 / -1; font-size: 13px; line-height: 1.7; padding: 14px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+@media (max-width: 1000px) {
+  .actions { max-width: none; min-width: 0; width: 100%; }
+  .actions button { width: 100%; font-size: 14px; }
+  .recordScroll { width: 100%; margin: 0; overflow: visible; }
+  .recordScroll:global(.table-scroll)::before { display: none; }
+  .recordTable, .recordTable tbody, .recordTable td { display: block; width: 100%; min-width: 0; }
+  .recordTable thead { display: none; }
+  .recordTable tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px 12px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+  .recordTable td { padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+  .recordTable td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .recordTable td strong { font-size: 15px; }
+  .recordTable td small { font-size: 12px; }
+  .recordTable td:nth-child(1), .recordTable td:nth-child(2), .recordTable td:last-child { grid-column: 1 / -1; }
+  .recordTable td:nth-child(1)::before, .recordTable td:last-child::before { display: none; }
+  .recordTable td:nth-child(5), .recordTable td:nth-child(6) { font-weight: bold; }
+  .recordActions { min-width: 0; }
+  .recordCorrections { justify-content: space-between; }
+}
+@media (max-width: 760px) {
+  .assignment select, .fields input { font-size: 16px; }
+  .paymentButtons { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); }
+  .paymentButtons button { width: 100%; min-height: 44px; white-space: normal; padding: 10px 8px; font-size: 12px; gap: 6px; }
+}

@@ -191,6 +191,12 @@ const commands = [
     })
     .strict(),
   z.object({ type: z.literal("record"), record: recordSchema }).strict(),
+  z.object({
+    type: z.literal("collect"),
+    recordId: z.string().min(1).max(100),
+    key: z.uuid(),
+    amountCOP: amount.refine(value => value > 0, "Ingresa un pago mayor que cero."),
+  }).strict(),
   z
     .object({
       type: z.literal("annul"),

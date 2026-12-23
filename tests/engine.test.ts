@@ -10,6 +10,8 @@ import { Engine } from "../src/server/engine";
 import { encodeTables, decodeTables } from "../src/server/sheets-codec";
 import type { Provider } from "../src/server/provider";
 import type { Appointment, GoogleEvent } from "../src/lib/model";
+import { recordTotals } from "../src/lib/finance";
+import { commandSchema } from "../src/lib/validation";
 async function cleanup(dir: string) {
   const target = await fs.realpath(dir);
   const temporaryRoot = await fs.realpath(os.tmpdir());
@@ -199,7 +201,7 @@ test("Sheets: roundtrip conserva relaciones, importes y auditoría larga", async
     await cleanup(f.dir);
   }
 });
-test("corrección de registro mantiene base histórica y anulación conserva auditoría", async () => {
+test("corrección de registro mantiene base histórica y anulación conserva auditoría", async t => {
   const f = await fixture();
   try {
     const a = await f.engine.book(f.input()),
@@ -212,6 +214,8 @@ test("corrección de registro mantiene base histórica y anulación conserva aud
         lines: [{ serviceId: "semi-manos", extraCOP: 50000, employeeId: null }],
         reason: "Servicio realizado",
       };
+    const checkoutTime = DateTime.fromISO(a.start).toMillis();
+    t.mock.method(Date, "now", () => checkoutTime);
     let state = await f.engine.command(
       f.state().revision,
       { type: "record", record: data },
@@ -364,7 +368,7 @@ test("mover fuera de horario respeta cruces de empleadas y bloqueos sin cambiar 
   } finally { await cleanup(f.dir); }
 });
 
-test("Remiendos mantiene cantidad al reservar, reintentar, editar y registrar el servicio", async () => {
+test("Remiendos mantiene cantidad al reservar, reintentar, editar y registrar el servicio", async t => {
   const f=await fixture();
   try {
     const input={...f.input(),services:["remiendos"],quantities:{remiendos:3}};
@@ -376,10 +380,163 @@ test("Remiendos mantiene cantidad al reservar, reintentar, editar y registrar el
     let next=(await f.engine.view()).state;
     next=await f.engine.command(next.revision,{type:"appointment",id:item.id,key:item.key,name:item.name,phone:item.phone,start:item.start,lines:[{serviceId:"remiendos",employeeId:null,quantity:5}],reason:"Ajustar uñas"},"admin@example.invalid");
     assert.equal(f.calendar.get(item.id)!.lines[0].quantity,5);
+    const checkoutTime = DateTime.fromISO(item.start).toMillis();
+    t.mock.method(Date, "now", () => checkoutTime);
     next=await f.engine.command(next.revision,{type:"record",record:{appointmentId:item.id,name:item.name,phone:item.phone,date:item.start.slice(0,10),collectedCOP:0,lines:[{serviceId:"remiendos",quantity:4,employeeId:null,extraCOP:5000}],reason:"Uñas atendidas"}},"admin@example.invalid");
     assert.equal(next.records[0].lines[0].baseCOP,40000);
     assert.equal(next.records[0].lines[0].quantity,4);
     assert.equal(next.records[0].lines[0].extraCOP,5000);
+  } finally { await cleanup(f.dir); }
+});
+
+test("confirmar atención rechaza cita futura por API y permite el instante de inicio y citas pasadas", async t => {
+  const f = await fixture();
+  try {
+    const item = await f.engine.book(f.input());
+    const record = { appointmentId: item.id, name: item.name, phone: item.phone,
+      date: item.start.slice(0, 10), collectedCOP: 0,
+      lines: [{ serviceId: "semi-manos", extraCOP: 0, employeeId: null }], reason: "Atención de prueba" };
+    const start = DateTime.fromISO(item.start).toMillis();
+    t.mock.method(Date, "now", () => start - 1);
+    const before = structuredClone(f.state());
+    await assert.rejects(f.engine.command(before.revision, { type: "record", record }, "admin@example.invalid"), /desde el inicio/);
+    assert.deepEqual(f.state(), before);
+    const walkin = await unpaidRecord(f);
+    const beforeRelink = structuredClone(f.state());
+    await assert.rejects(f.engine.command(walkin.revision, { type: "record", record: { ...record, id: walkin.records[0].id } }, "admin@example.invalid"), /desde el inicio/);
+    assert.deepEqual(f.state(), beforeRelink);
+    t.mock.method(Date, "now", () => start);
+    let next = await f.engine.command(walkin.revision, { type: "record", record }, "admin@example.invalid");
+    assert.equal(next.appointments[0].status, "completed");
+    const linkedRecord = next.records.find(r => r.appointmentId === item.id)!;
+    assert.equal(recordTotals(next, linkedRecord).balance, 50000);
+    // Corrections to an existing record keep their prior behavior.
+    t.mock.method(Date, "now", () => start - 1000);
+    next = await f.engine.command(next.revision, { type: "record", record: { ...record, id: linkedRecord.id, collectedCOP: 10000 } }, "admin@example.invalid");
+    assert.equal(next.records.find(r => r.id === linkedRecord.id)!.collectedCOP, 10000);
+    t.mock.restoreAll();
+    const second = await f.engine.book({ ...f.input(), start: DateTime.fromISO(item.start).plus({ days: 1 }).toISO()! });
+    const afterSecond = DateTime.fromISO(second.end).plus({ hours: 1 }).toMillis();
+    t.mock.method(Date, "now", () => afterSecond);
+    next = await f.engine.command(f.state().revision, { type: "record", record: { ...record, appointmentId: second.id, date: second.start.slice(0, 10) } }, "admin@example.invalid");
+    assert.equal(next.records.length, 3);
+  } finally { await cleanup(f.dir); }
+});
+
+async function unpaidRecord(f: Awaited<ReturnType<typeof fixture>>, paid = 10000, extra = 50000) {
+  return f.engine.command(f.state().revision, { type: "record", record: {
+    appointmentId: null, name: "Atención sintética", phone: "+573000000000", date: "2026-12-23",
+    collectedCOP: paid, lines: [{ serviceId: "semi-manos", extraCOP: extra, employeeId: null }], reason: "Atención realizada de prueba",
+  } }, "admin@example.invalid");
+}
+
+test("cobros parciales suman al recibido, se auditan y los reintentos no duplican", async () => {
+  const f = await fixture();
+  try {
+    let next = await unpaidRecord(f);
+    const id = next.records[0].id;
+    const revision = next.revision;
+    const collect = { type: "collect" as const, recordId: id, key: randomUUID(), amountCOP: 20000 };
+    next = await f.engine.command(revision, collect, "admin@example.invalid");
+    assert.equal(next.records[0].collectedCOP, 30000);
+    assert.equal(recordTotals(next, next.records[0]).balance, 70000);
+    const receipt = next.audit.find(a => a.entity === "pago-registro" && a.entityId === collect.key)!;
+    assert.equal(receipt.actor, "admin@example.invalid");
+    assert.equal(JSON.parse(receipt.after).amountCOP, 20000);
+    assert.equal(JSON.parse(receipt.before).collectedCOP, 10000);
+    const replay = await f.engine.command(revision, collect, "admin@example.invalid");
+    assert.equal(replay.revision, next.revision);
+    assert.deepEqual(replay.records, next.records);
+    assert.deepEqual(replay.audit, next.audit);
+    await assert.rejects(f.engine.command(next.revision, { ...collect, amountCOP: 10000 }, "admin@example.invalid"), /otros datos/);
+    await assert.rejects(f.engine.command(next.revision, { ...collect, recordId: "otro-registro" }, "admin@example.invalid"), /otros datos/);
+    next = await f.engine.command(next.revision, { ...collect, key: randomUUID(), amountCOP: 70000 }, "admin@example.invalid");
+    assert.equal(next.records[0].collectedCOP, 100000);
+    assert.equal(recordTotals(next, next.records[0]).settled, true);
+    assert.equal(next.audit.filter(a => a.entity === "pago-registro").length, 2);
+    assert.equal(f.calendar.size, 0);
+  } finally { await cleanup(f.dir); }
+});
+
+test("cobro directo rechaza importes inválidos, saldo excedido, registro inexistente y anulado", async () => {
+  const f = await fixture();
+  try {
+    let next = await unpaidRecord(f);
+    const command = { type: "collect" as const, recordId: next.records[0].id, key: randomUUID(), amountCOP: 10000 };
+    const before = structuredClone(f.state());
+    for (const amountCOP of [0, -1, 1.5, NaN, Infinity, 90001, 1_000_000_001]) {
+      await assert.rejects(f.engine.command(before.revision, { ...command, amountCOP }, "admin@example.invalid"));
+      assert.deepEqual(f.state(), before);
+      if (amountCOP <= 0 || !Number.isSafeInteger(amountCOP) || amountCOP > 1_000_000_000)
+        assert.equal(commandSchema.safeParse({ revision: before.revision, command: { ...command, amountCOP } }).success, false);
+    }
+    assert(commandSchema.safeParse({ revision: before.revision, command }).success);
+    assert.equal(commandSchema.safeParse({ revision: before.revision, command: { ...command, collectedCOP: 0 } }).success, false);
+    await assert.rejects(f.engine.command(before.revision, { ...command, recordId: "ausente" }, "admin@example.invalid"), /registro activo/);
+    next = await f.engine.command(before.revision, { type: "annul", id: command.recordId, reason: "Anulación de prueba" }, "admin@example.invalid");
+    const annulled = structuredClone(next);
+    await assert.rejects(f.engine.command(next.revision, command, "admin@example.invalid"), /registro activo/);
+    assert.deepEqual(f.state(), annulled);
+    next = await unpaidRecord(f, 1_000_000_000, 1_000_000_000);
+    await assert.rejects(f.engine.command(next.revision, { ...command, key: randomUUID(), recordId: next.records.at(-1)!.id, amountCOP: 1 }, "admin@example.invalid"), /acumulado/);
+  } finally { await cleanup(f.dir); }
+});
+
+test("dos cobros simultáneos respetan revisión y la misma clave solo suma una vez", async () => {
+  const f = await fixture();
+  try {
+    let next = await unpaidRecord(f, 0);
+    const command = { type: "collect" as const, recordId: next.records[0].id, key: randomUUID(), amountCOP: 10000 };
+    const duplicate = await Promise.all([
+      f.engine.command(next.revision, command, "admin@example.invalid"),
+      f.engine.command(next.revision, command, "admin@example.invalid"),
+    ]);
+    assert.equal(duplicate[0].revision, duplicate[1].revision);
+    assert.equal(f.state().records[0].collectedCOP, 10000);
+    next = duplicate[0];
+    const results = await Promise.allSettled([
+      f.engine.command(next.revision, { ...command, key: randomUUID() }, "admin@example.invalid"),
+      f.engine.command(next.revision, { ...command, key: randomUUID() }, "admin@example.invalid"),
+    ]);
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+    assert.equal(f.state().records[0].collectedCOP, 20000);
+  } finally { await cleanup(f.dir); }
+});
+
+test("recuperar un cobro tras fallo conserva su clave y el reintento no vuelve a sumar", async () => {
+  const f = await fixture();
+  try {
+    const next = await unpaidRecord(f, 0);
+    const command = { type: "collect" as const, recordId: next.records[0].id, key: randomUUID(), amountCOP: 20000 };
+    f.fail();
+    await assert.rejects(f.engine.command(next.revision, command, "admin@example.invalid"), /operación/);
+    const recovered = await new Engine(f.port, f.journal).initialize();
+    const replay = await recovered.command(next.revision, command, "admin@example.invalid");
+    assert.equal(replay.records[0].collectedCOP, 20000);
+    assert.equal(replay.audit.filter(a => a.entityId === command.key).length, 1);
+    await assert.rejects(fs.access(f.journal));
+  } finally { await cleanup(f.dir); }
+});
+
+test("reagendar mueve todos los servicios y el mismo evento sin tocar la otra cita ni abonos", async () => {
+  const f = await fixture();
+  try {
+    const first = await f.engine.book({ ...f.input(), services: ["polygel-montura", "semi-manos"], depositCOP: 10000 },
+      { mime: "image/png", bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
+    const other = await f.engine.book({ ...f.input(), start: DateTime.fromISO(first.start).plus({ days: 1 }).toISO()! });
+    let next = await f.engine.command(f.state().revision, { type: "assign-all", appointmentId: first.id, employeeId: f.state().employees[0].id }, "admin@example.invalid");
+    const before = structuredClone(next);
+    const start = DateTime.fromISO(first.start).plus({ days: 3 }).set({ hour: 23, minute: 45 }).toISO()!;
+    next = await f.engine.command(next.revision, { type: "reschedule", id: first.id, start, reason: "Reagendar cita sintética" }, "admin@example.invalid");
+    const moved = next.appointments.find(a => a.id === first.id)!;
+    assert.equal(moved.start, start);
+    assert.equal(DateTime.fromISO(moved.end).diff(DateTime.fromISO(moved.start), "minutes").minutes, first.lines.reduce((sum, l) => sum + l.durationMin, 0));
+    assert.equal(moved.googleEventId, first.googleEventId);
+    assert.deepEqual(moved.lines, before.appointments.find(a => a.id === first.id)!.lines);
+    assert.deepEqual(next.appointments.find(a => a.id === other.id), before.appointments.find(a => a.id === other.id));
+    assert.deepEqual(next.payments, before.payments);
+    assert.equal(f.calendar.size, 2);
+    assert.equal(f.calendar.get(first.id)!.start, start);
   } finally { await cleanup(f.dir); }
 });
 

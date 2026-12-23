@@ -71,6 +71,8 @@ test("Supabase + Engine: reserva, comprobante privado, cobro y respaldo conserva
   let state = await f.store.read();
   assert.equal(state.appointments.length, 1); assert.equal(state.payments.length, 1);
   assert.deepEqual((await f.app.download(state.payments[0].receiptId!)).bytes, png);
+  const checkoutTime = DateTime.fromISO(appointment.start).toMillis();
+  t.mock.method(Date, "now", () => checkoutTime);
   state = await f.app.command(state.revision, { type: "record", record: { appointmentId: appointment.id, name: input.name, phone: input.phone, date: appointment.start.slice(0, 10), collectedCOP: 0, lines: [{ serviceId: "semi-manos", extraCOP: 25000, employeeId: null }], reason: "Prueba inventada" } }, "test@invalid.example");
   assert.equal(recordTotals(state, state.records[0]).balance, 75000);
   state = await f.app.command(state.revision, { type: "payment", id: state.payments[0].id, status: "verified" }, "test@invalid.example");
@@ -78,6 +80,14 @@ test("Supabase + Engine: reserva, comprobante privado, cobro y respaldo conserva
   assert.equal(saved.records[0].lines[0].baseCOP, 50000);
   assert.equal(saved.records[0].lines[0].extraCOP, 25000);
   assert.equal(recordTotals(saved, saved.records[0]).balance, 70000);
+  const collect = { type: "collect" as const, key: randomUUID(), recordId: saved.records[0].id, amountCOP: 20000 };
+  state = await f.app.command(saved.revision, collect, "test@invalid.example");
+  const replay = await new Engine(f.provider, f.journal).initialize();
+  await replay.command(saved.revision, collect, "test@invalid.example");
+  const collected = await f.store.read();
+  assert.equal(collected.records[0].collectedCOP, 20000);
+  assert.equal(recordTotals(collected, collected.records[0]).balance, 50000);
+  assert.equal(collected.audit.filter(a => a.entityId === collect.key).length, 1);
   const archive = new Map<string, unknown>();
   const backup = await backupSupabase(f.store, async (name, value) => { archive.set(name, value); });
   assert.equal(backup.receipts, 1); assert(archive.has("manifest.json"));

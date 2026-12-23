@@ -11,6 +11,7 @@ import { verifiedDeposits } from "@/lib/finance";
 import { money } from "@/lib/format";
 import { NailQuantity } from "./nail-quantity";
 import { quantityName, isNailQuantity } from "@/lib/service-quantity";
+import actionStyles from "./admin-actions.module.css";
 import {
   firstRecordIssue, validateRecordBlock,
   type RecordBlock, type RecordFormIssue,
@@ -26,15 +27,20 @@ export function RecordDialog({
   onSave: SaveCommand;
   busy: boolean;
 }) {
-  const [active, setActive] = useState<RecordBlock>(1);
+  const checkout = !!appointment && !existing;
+  const initialDate = existing?.date || (appointment
+    ? DateTime.fromISO(appointment.start).setZone(ZONE).toISODate()
+    : DateTime.now().setZone(ZONE).toISODate()) || "";
+  const [active, setActive] = useState<RecordBlock>(() => checkout && !validateRecordBlock(1, {
+    name: appointment!.name, phone: appointment!.phone, date: initialDate,
+    lines: [], collectedCOP: 0, reason: "Servicio realizado",
+  }) ? 2 : 1);
   const [serviceIndex, setServiceIndex] = useState(0), [adding, setAdding] = useState(false);
   const [issue, setIssue] = useState<RecordFormIssue | null>(null);
   const form = useRef<HTMLFormElement>(null), saving = useRef(false), issueId = useId();
   const [name, setName] = useState(existing?.name || appointment?.name || ""),
     [phone, setPhone] = useState(existing?.phone || appointment?.phone || ""),
-    [date, setDate] = useState(
-      existing?.date || DateTime.now().setZone(ZONE).toISODate()!,
-    ),
+    [date, setDate] = useState(initialDate),
     [paid, setPaid] = useState(existing?.collectedCOP || 0),
     [reason, setReason] = useState(existing ? "" : "Servicio realizado");
   const [lines, setLines] = useState(
@@ -155,12 +161,13 @@ export function RecordDialog({
   ))];
   return (
     <Dialog
-      title={existing ? "Editar valores del registro" : "Registrar servicios realizados"}
+      title={existing ? "Editar valores del registro" : checkout ? "Confirmar pago de la cita" : "Registrar servicios realizados"}
       onClose={onClose}
       preventClose={busy}
       wide
     >
       <form ref={form} onSubmit={submit} noValidate className="record-form record-wizard" aria-busy={busy}>
+        {checkout && <p className={actionStyles.checkoutNote}>Revisa los servicios y extras y continúa al cobro. Al guardar, la cita quedará como atendida. Puedes registrar un pago parcial y cobrar el saldo después.</p>}
         <aside className="record-live-summary" aria-label="Resumen del registro"><span className="eyebrow">TU REGISTRO</span><h3>{name || "Nueva cliente"}</h3><p>{date.split("-").reverse().join("/")}</p>{!lines.length && <p>Aún no has añadido servicios.</p>}<ol>{lines.map((line, i) => { const service = state.services.find(s => s.id === line.serviceId); return <li key={line.serviceId}><button type="button" disabled={busy} aria-current={active === 2 && i === serviceIndex ? "step" : undefined} onClick={() => { open(2); setServiceIndex(i); setAdding(false); }}><span>{i + 1}. {service?.category}<small>{service && service.name !== service.category && quantityName(service,line.quantity)}</small></span><strong>{money(line.baseCOP + line.extraCOP)}</strong></button></li>; })}</ol><dl><div><dt>Total</dt><dd>{money(total)}</dd></div><div><dt>Abonos</dt><dd>{money(deposit)}</dd></div><div><dt>Saldo</dt><dd>{money(balance)}</dd></div></dl></aside>
         <fieldset className="record-form-fields" disabled={busy}>
           <legend className="sr-only">Datos del registro</legend>
@@ -348,6 +355,7 @@ export function RecordDialog({
                 {...fieldError("collectedCOP")}
               />
             </label>
+            {checkout && <p className="record-charge-note">Ingresa solo el pago recibido durante la atención; los abonos verificados ya se descontaron. Si no recibiste dinero adicional, deja 0.</p>}
             <button
               type="button" className="text-button record-full-payment"
               onClick={() => { setPaid(Math.max(0, total - deposit)); setIssue(null); }}
@@ -373,7 +381,7 @@ export function RecordDialog({
                 <ArrowLeft size={15} /> Servicios
               </button>
               <button className="button" type="submit" disabled={busy}>
-                {busy ? "Guardando…" : existing ? "Guardar corrección" : "Registrar servicios"}
+                {busy ? "Guardando…" : existing ? "Guardar corrección" : checkout ? "Guardar servicio y pago" : "Registrar servicios"}
                 {!busy && <Plus size={16} />}
               </button>
             </div>

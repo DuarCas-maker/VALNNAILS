@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { initialState } from "@/lib/catalog";
 import { prepareAppointment, sameAppointment } from "@/lib/admin-appointment";
 import { validateAdminAppointmentStart } from "@/lib/appointment-time";
+import { appointmentHasStarted, FUTURE_CHECKOUT_MESSAGE } from "@/lib/appointment-checkout";
+import { recordTotals } from "@/lib/finance";
 import { withServiceQuantity } from "@/lib/service-quantity";
 import { upgradedCatalog, CATALOG_UPGRADE_ID } from "@/lib/catalog-upgrade";
 import {
@@ -400,6 +402,16 @@ export class Engine {
           return structuredClone(this.state);
         }
       }
+      if (command.type === "collect") {
+        const receipt = this.state.audit.find(item =>
+          item.entity === "pago-registro" && item.entityId === command.key);
+        if (receipt) {
+          const saved = JSON.parse(receipt.after) as { recordId: string; amountCOP: number };
+          if (saved.recordId !== command.recordId || saved.amountCOP !== command.amountCOP)
+            throw new AppError("KEY_REUSED", "Este pago ya se registró con otros datos. Revisa el saldo antes de continuar.", 409);
+          return structuredClone(this.state);
+        }
+      }
       if (expectedRevision !== this.state.revision)
         throw new AppError(
           "VERSION_CONFLICT",
@@ -586,6 +598,25 @@ export class Engine {
           );
           break;
         }
+        case "collect": {
+          const item = next.records.find(record => record.id === command.recordId);
+          if (!item || item.status !== "active")
+            throw new AppError("RECORD", "No se encontró un registro activo para recibir el pago.");
+          const balance = recordTotals(next, item).balance;
+          if (!Number.isSafeInteger(command.amountCOP) || command.amountCOP <= 0)
+            throw new AppError("PAYMENT_AMOUNT", "Ingresa un pago entero mayor que cero.");
+          if (command.amountCOP > balance)
+            throw new AppError("PAYMENT_BALANCE", "El pago supera el saldo pendiente. Revisa el importe recibido.", 409);
+          if (item.collectedCOP + command.amountCOP > 1_000_000_000)
+            throw new AppError("PAYMENT_LIMIT", "El pago acumulado no puede superar $1.000.000.000.");
+          const before = { recordId: item.id, collectedCOP: item.collectedCOP };
+          item.collectedCOP += command.amountCOP;
+          item.updatedAt = at;
+          audit(next, "pago-registro", command.key, "Pago recibido", before,
+            { recordId: item.id, amountCOP: command.amountCOP, collectedCOP: item.collectedCOP,
+              balanceCOP: recordTotals(next, item).balance }, actor);
+          break;
+        }
         case "record": {
           const data = command.record,
             existing = data.id
@@ -603,6 +634,8 @@ export class Engine {
             : null;
           if (linked?.status === "cancelled")
             throw new AppError("RECORD", "La cita está cancelada.");
+          if (linked && existing?.appointmentId !== linked.id && !appointmentHasStarted(linked, Date.now()))
+            throw new AppError("APPOINTMENT_FUTURE", FUTURE_CHECKOUT_MESSAGE);
           if (
             linked &&
             next.records.some(

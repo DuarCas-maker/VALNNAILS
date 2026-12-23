@@ -42,6 +42,9 @@ import { NoticeContext } from "./notice-context";
 import { RecordDialog } from "./admin-record";
 import { AdminCalendar } from "./admin-calendar";
 import { PAST_APPOINTMENT_MESSAGE } from "@/lib/appointment-time";
+import { appointmentHasStarted, FUTURE_CHECKOUT_MESSAGE } from "@/lib/appointment-checkout";
+import { AppointmentActions, AssignmentDialog, GlobalAssignment, ServiceAssignment, RecordPaymentDialog } from "./admin-actions";
+import actionStyles from "./admin-actions.module.css";
 import { AppointmentForm } from "./admin-appointment";
 import { Availability, Catalog, Team } from "./admin-settings";
 import type { SaveCommand } from "./admin-types";
@@ -89,6 +92,8 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
     [status, setStatus] = useState("upcoming"),
     [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
     [detail, setDetail] = useState<string | null>(null),
+    [assignmentId, setAssignmentId] = useState<string | null>(null),
+    [paymentRecordId, setPaymentRecordId] = useState<string | null>(null),
     [record, setRecord] = useState<RecordTarget | null>(null),
     [action, setAction] = useState<Action | null>(null),
     [auditItem, setAuditItem] = useState<Audit | null>(null),
@@ -114,7 +119,9 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
   }, [menu, mobile]);
   const state = data.state,
     today = DateTime.fromMillis(now).setZone(ZONE).toISODate(),
-    selected = state.appointments.find((a) => a.id === detail);
+    selected = state.appointments.find((a) => a.id === detail),
+    assigning = state.appointments.find((a) => a.id === assignmentId),
+    receiving = state.records.find((r) => r.id === paymentRecordId);
   async function reload() {
     setBusy(true);
     try {
@@ -504,16 +511,11 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                               )}
                             </td>
                             <td>
-                              <button
-                                className="button secondary agenda-manage"
-                                aria-label={"Gestionar cita de " + a.name}
-                                onClick={() => {
-                                  setNotice(null);
-                                  setDetail(a.id);
-                                }}
-                              >
-                                Gestionar <ChevronRight size={16} />
-                              </button>
+                              <AppointmentActions appointment={a} now={now} busy={busy} connected={data.connected}
+                                onAssign={() => { setNotice(null); setAssignmentId(a.id); }}
+                                onCheckout={() => openRecord({ appointment: a })}
+                                onReschedule={() => { setNotice(null); setAction({ kind: "reschedule", id: a.id, start: a.start }); }}
+                                onDetails={() => { setNotice(null); setDetail(a.id); }} />
                             </td>
                           </tr>
                         ))}
@@ -544,8 +546,8 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                     {state.records.length} registros
                   </span>
                 </div>
-                <div className="table-scroll">
-                  <table className="records-table">
+                <div className={"table-scroll " + actionStyles.recordScroll}>
+                  <table className={"records-table " + actionStyles.recordTable}>
                     <thead>
                       <tr>
                         <th>Fecha y clienta</th>
@@ -577,24 +579,24 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                                 {r.date.split("-").reverse().join("/")}
                               </small>
                             </td>
-                            <td>
+                            <td data-label="Servicios">
                               {r.lines.map((l) => (
                                 <small key={l.id}>
                                   {l.category} · {l.name}
                                 </small>
                               ))}
                             </td>
-                            <td className="number">{money(base)}</td>
-                            <td className="number">{money(extra)}</td>
-                            <td className="number">{money(totals.total)}</td>
-                            <td className="number">{money(totals.paid)}</td>
-                            <td className="number">
+                            <td className="number" data-label="Base">{money(base)}</td>
+                            <td className="number" data-label="Extra">{money(extra)}</td>
+                            <td className="number" data-label="Total a cobrar">{money(totals.total)}</td>
+                            <td className="number" data-label="Recibido">{money(totals.paid)}</td>
+                            <td className="number" data-label="Saldo">
                               {money(totals.balance)}
                               {totals.credit > 0 && (
                                 <small>A favor {money(totals.credit)}</small>
                               )}
                             </td>
-                            <td>
+                            <td data-label="Estado">
                               <span
                                 className={
                                   "tag " +
@@ -609,11 +611,18 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                                   ? "Anulado"
                                   : totals.settled
                                     ? "Pagado"
-                                    : "Pendiente"}
+                                    : "Pendiente de pago"}
                               </span>
                             </td>
                             <td>
-                              <div className="row-actions">
+                              <div className={actionStyles.recordActions}>
+                                {r.status === "active" && totals.balance > 0 && <button
+                                  type="button" className="button" disabled={busy || !data.connected}
+                                  aria-label={"Registrar pago de " + r.name}
+                                  onClick={() => { setNotice(null); setPaymentRecordId(r.id); }}>
+                                  <Wallet size={16} /> Registrar pago
+                                </button>}
+                                <div className={actionStyles.recordCorrections}>
                                 <button
                                   className="text-button"
                                   disabled={r.status === "annulled" || busy}
@@ -631,6 +640,7 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
                                 >
                                   Anular
                                 </button>
+                                </div>
                               </div>
                             </td>
                           </tr>
@@ -874,10 +884,15 @@ export function Admin({ initial, initialNow }: { initial: AdminData; initialNow:
         )}
         {booking && <AppointmentForm state={state} appointment={booking.appointment} start={booking.start} busy={busy} onSave={save} onClose={() => setBooking(null)} />}
         {receiptId && <ReceiptDialog key={receiptId} id={receiptId} onClose={() => setReceiptId(null)} />}
+        {assigning && <AssignmentDialog key={assigning.id} appointment={assigning} state={state} save={save}
+          busy={busy} onClose={() => setAssignmentId(null)} />}
+        {receiving && <RecordPaymentDialog key={receiving.id} record={receiving} state={state} save={save}
+          busy={busy} onClose={() => setPaymentRecordId(null)} />}
         {selected && (
           <AppointmentDialog
             appointment={selected}
             data={data}
+            now={now}
             busy={busy}
             save={save}
             onClose={() => setDetail(null)}
@@ -991,6 +1006,7 @@ function Status({ status }: { status: Appointment["status"] }) {
 function AppointmentDialog({
   appointment: a,
   data,
+  now,
   busy,
   save,
   onClose,
@@ -1000,6 +1016,7 @@ function AppointmentDialog({
 }: {
   appointment: Appointment;
   data: AdminData;
+  now: number;
   busy: boolean;
   save: SaveCommand;
   onClose: () => void;
@@ -1036,7 +1053,7 @@ function AppointmentDialog({
           <span>{a.conflicts.join(" · ")}</span>
         </div>
       )}
-      {a.status === "confirmed" && <label className="field">Asignar toda la cita<select disabled={busy} value="choose" onChange={e => void save({ type: "assign-all", appointmentId: a.id, employeeId: e.target.value || null })}><option value="choose" disabled>Selecciona una empleada para todos los servicios…</option><option value="">Sin asignar en todos los servicios</option>{data.state.employees.filter(e => e.active).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>}
+      {a.status === "confirmed" && <GlobalAssignment appointment={a} state={data.state} save={save} busy={busy} />}
       <div className="table-scroll appointment-detail-table">
         <table>
           <thead>
@@ -1066,31 +1083,7 @@ function AppointmentDialog({
                   </td>
                   <td>{money(line.baseCOP)}</td>
                   <td>
-                    <select
-                      aria-label={
-                        "Asignar empleado a " + line.category + " " + line.name
-                      }
-                      disabled={busy || a.status !== "confirmed"}
-                      value={line.employeeId || ""}
-                      onChange={(e) =>
-                        void save({
-                          type: "assign",
-                          appointmentId: a.id,
-                          lineId: line.id,
-                          employeeId: e.target.value || null,
-                        })
-                      }
-                    >
-                      <option value="">Sin asignar</option>
-                      {data.state.employees
-                        .filter((e) => e.active || e.id === line.employeeId)
-                        .map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.name}
-                            {!e.active ? " (inactivo)" : ""}
-                          </option>
-                        ))}
-                    </select>
+                    <ServiceAssignment appointment={a} line={line} state={data.state} save={save} busy={busy} />
                   </td>
                 </tr>
               );
@@ -1116,16 +1109,18 @@ function AppointmentDialog({
           disabled={busy || a.status !== "confirmed"}
           onClick={() => onAction("reschedule")}
         >
-          Mover cita
+          Reagendar
         </button>
         <button
           className="button"
-          disabled={busy || a.status !== "confirmed"}
+          disabled={busy || a.status !== "confirmed" || !appointmentHasStarted(a, now)}
+          aria-describedby={!appointmentHasStarted(a, now) ? "detail-checkout-help" : undefined}
           onClick={onRecord}
         >
-          <ClipboardList size={16} /> Registrar servicio
+          <Wallet size={16} /> Confirmar pago
         </button>
       </div>
+      {a.status === "confirmed" && !appointmentHasStarted(a, now) && <p className="muted" id="detail-checkout-help">{FUTURE_CHECKOUT_MESSAGE}</p>}
     </Dialog>
   );
 }
@@ -1153,16 +1148,18 @@ function ActionDialog({
     <Dialog
       title={
         action.kind === "reschedule"
-          ? "Mover cita"
+          ? "Reagendar cita"
           : action.kind === "cancel"
             ? "Cancelar cita"
             : "Anular registro"
       }
       onClose={onClose}
+      preventClose={busy}
     >
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           setError("");
           if (
             action.kind === "reschedule" &&
@@ -1184,11 +1181,15 @@ function ActionDialog({
         }}
       >
         {action.kind === "reschedule" && (
+          <p className="muted">Cambiarás la fecha y hora de esta cita completa, con todos sus servicios. Se actualizará su evento de Google Calendar.</p>
+        )}
+        {action.kind === "reschedule" && (
           <label className="field">
             Nuevo día y hora · Colombia
             <input
               type="datetime-local"
               step={60}
+              disabled={busy}
               aria-describedby="reschedule-past-help"
               required
               value={start}
@@ -1209,6 +1210,7 @@ function ActionDialog({
           Motivo
           <input
             required
+            disabled={busy}
             minLength={3}
             maxLength={300}
             value={reason}
@@ -1217,7 +1219,7 @@ function ActionDialog({
           />
         </label>
         <div className="modal-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
             Volver
           </button>
           <button className="button" disabled={busy}>
