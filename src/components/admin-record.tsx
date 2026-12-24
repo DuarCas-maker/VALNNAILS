@@ -168,7 +168,7 @@ export function RecordDialog({
   ))];
   return (
     <Dialog
-      title={existing ? "Editar valores del registro" : checkout ? "Confirmar pago de la cita" : "Registrar servicios realizados"}
+      title={existing ? "Editar valores del registro" : checkout ? "Terminar gestión de la cita" : "Registrar servicios realizados"}
       onClose={onClose}
       preventClose={busy}
       wide

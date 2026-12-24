@@ -2,17 +2,21 @@
 
 Se envía una confirmación al completar una reserva pública nueva, con fecha y hora Colombia, servicios elegidos, valor orientativo y estado del abono. El abono pendiente se presenta como pendiente; la cita no espera esa revisión para confirmarse.
 
-La administradora recibe un resumen diario a las **20:00 de Colombia** con las atenciones activas de hoy (incluidas las que no tenían reserva), valor realizado, dinero registrado como recibido y saldo de esas atenciones. También incluye las citas confirmadas de mañana y todas las citas listas para confirmar pago, de cualquier fecha. Si las tres secciones están vacías, no se envía.
+La administradora recibe un resumen diario a las **20:00 de Colombia** con las atenciones activas de hoy (incluidas las que no tenían reserva), valor realizado, dinero registrado como recibido y saldo de esas atenciones. También incluye las citas confirmadas de mañana, los agendamientos listos para terminar la gestión y las atenciones realizadas con saldo pendiente, de cualquier fecha. Si todas las secciones están vacías, no se envía. Un saldo histórico pendiente basta para incluir el informe.
 
 Con `EMAIL_ENABLED=true` en producción, el proceso de correo arranca también cuando `START_BACKGROUND_JOBS=false`. En ese caso corre solo el procesador de correo; no se activa el barrido general del calendario. El panel muestra **Envíos automáticos activos** cuando está configurado ese procesamiento.
 
-En Conexiones, **Enviar informe de prueba a** permite enviar una copia del informe actual a una dirección explícita. La prueba lleva «Prueba» en el asunto y no cambia el destinatario ni la marca del resumen diario. Se procesa en aproximadamente un minuto; pulsa Actualizar para consultar su resultado. La dirección se guarda únicamente en la cola cifrada y se excluye de sus metadatos administrativos. En demo no se envía.
+En Conexiones, **Enviar correo de prueba a** permite enviar una copia del informe actual a una dirección explícita. La prueba lleva «Prueba» en el asunto y no cambia el destinatario ni la marca del resumen diario. Se procesa en aproximadamente un minuto; pulsa Actualizar para consultar su resultado. La dirección se guarda únicamente en la cola cifrada y se excluye de sus metadatos administrativos. En demo no se envía.
 
 El selector **Tipo de correo de prueba** permite elegir **Informe diario** o **Confirmación de cita**. La confirmación usa la misma plantilla real con datos ficticios, lo indica en el correo y no crea reservas, pagos ni eventos. El campo de destino se llama **Enviar correo de prueba a**. El resultado identifica si la última prueba era una confirmación.
 
-**Gestionar** abre `/admin?view=checkout`, con el filtro «Listas para confirmar pago» activo. El destino se conserva al ingresar por contraseña o Google. El enlace no sustituye el inicio de sesión.
+**Ver todos los pendientes** en Agendamiento abre `/admin?view=checkout`, con el filtro «Listas para terminar la gestión» activo. El destino se conserva al ingresar por contraseña o Google. El enlace no sustituye el inicio de sesión.
 
-La ficha final del informe se titula **Pendientes por gestionar agendamiento**. Muestra cuántas citas faltan por confirmar pago y el enlace **Ver todos los pendientes**, que abre ese mismo filtro para todas las fechas. Conserva el detalle de las citas pendientes; no incluye saldos de atenciones que ya fueron registradas.
+La ficha **Pendientes por gestionar agendamiento** muestra cuántas citas están listas para terminar la gestión, con sus fechas y servicios. Este bloque no usa vocabulario de pago.
+
+La ficha **Pendientes de pago** cuenta atenciones realizadas activas de todas las fechas con saldo mayor que cero, aunque hayan recibido un pago parcial. Excluye anuladas, pagadas, gratuitas o con excedente. Descuenta los pagos recibidos y los abonos verificados; los pendientes/rechazados no reducen el saldo. Incluye nombre, fecha, servicios y saldo de cada atención.
+
+Su enlace **Ver servicios realizados** abre `/admin?view=unpaid-records`, directamente en Servicios realizados con el filtro **Pendientes de pago**. Permite registrar el pago con la acción existente o desactivar el filtro para ver todos los registros. Al completar un saldo, la atención deja de aparecer en el filtro. El destino también se conserva tras iniciar sesión; ambos enlaces aceptan únicamente destinos administrativos conocidos.
 
 ## Configuración de Gmail
 

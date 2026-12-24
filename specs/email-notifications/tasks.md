@@ -20,4 +20,11 @@ El usuario autorizó publicar/activar y pidió expresamente un correo de prueba.
 
 - [x] T-009 (FR-011): selector de plantilla, confirmación ficticia con plantilla real, clave/destino/plantilla inmutables y estado sin dirección privada; pruebas de contenido, worker y almacenamiento.
 - [x] T-010 (FR-012): ficha final «Pendientes por gestionar agendamiento», cantidad y enlace a todas las citas listas para confirmar pago, HTML y texto.
-- [ ] T-011 (FR-011, FR-012): checks finales, publicación acotada, postflight y una confirmación de prueba al destino autorizado.
+- [x] T-011 (FR-011, FR-012): 174 pruebas y checks correctos; b538945 publicado, postflight listo y una confirmación de prueba enviada por el worker, sin incidencias.
+
+## Separar agendamiento y pendientes de pago
+
+- [x] T-012 (FR-013): tarjeta, filtro, botones y mensajes usan terminar gestión; contenido HTML/texto sin referencias a pago en Agendamiento.
+- [x] T-013 (FR-014): selector compartido con pruebas de pagos parciales, depósitos verificados, saldos históricos, anuladas, gratuitas y excedentes; no mutación y conteo por atención.
+- [x] T-014 (FR-015): 32 checks HTTP de permisos/login/destino; revisión visual local, teclado, toggle y desaparición al completar un saldo ficticio.
+- [ ] T-015 (todos): checks finales, publicación y verificación en producción de enlaces y filtros sin registrar pagos reales.

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { oauthClient, storeCredentials } from "@/server/google";
 import { runtime } from "@/server/config";
 import { hasRequiredGoogleScopes } from "@/lib/google-scopes";
-import { ADMIN_CHECKOUT_PATH, adminDestination } from "@/lib/admin-navigation";
+import { ADMIN_CHECKOUT_PATH, ADMIN_UNPAID_RECORDS_PATH, adminDestination } from "@/lib/admin-navigation";
 import {
   OAUTH_COOKIE,
   SESSION_COOKIE,
@@ -25,7 +25,8 @@ export async function GET(request: Request) {
       typeof saved.verifier !== "string"
     )
       throw new Error("OAUTH_STATE");
-    destination = adminDestination(saved.returnTo === ADMIN_CHECKOUT_PATH ? "checkout" : undefined);
+    destination = adminDestination(saved.returnTo === ADMIN_CHECKOUT_PATH ? "checkout"
+      : saved.returnTo === ADMIN_UNPAID_RECORDS_PATH ? "unpaid-records" : undefined);
     if (!query.get("code")) throw new Error("OAUTH_STATE");
     const client = oauthClient(),
       { tokens } = await client.getToken({

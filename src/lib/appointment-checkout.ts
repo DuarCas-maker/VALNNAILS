@@ -2,7 +2,7 @@ import { DateTime } from "luxon";
 import type { Appointment } from "./model";
 
 export const FUTURE_CHECKOUT_MESSAGE =
-  "Puedes confirmar el pago y registrar la atención desde el inicio de la cita. Los anticipos se gestionan en Abonos.";
+  "Puedes registrar la atención y terminar la gestión desde el inicio de la cita. Los anticipos se gestionan en Abonos.";
 
 export function appointmentHasStarted(
   appointment: Pick<Appointment, "start">,

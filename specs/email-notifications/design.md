@@ -45,6 +45,8 @@ El panel Conexiones muestra carga, errores, pendientes, incidencias y reintento.
 
 ## Compatibilidad, riesgos y verificación
 
+Ampliación vigente: `pending-payments.md` separa la gestión del agendamiento y los saldos de servicios realizados. Sustituye el texto «Listas para confirmar pago» por «Listas para terminar la gestión» e incorpora un selector puro compartido de registros activos con saldo >0. El segundo destino permitido es /admin?view=unpaid-records; se conserva mediante el mismo token firmado y login, sin habilitar redirects arbitrarios. Un saldo histórico mantiene relevante el informe aunque no haya actividad hoy/mañana. Se conservan el transporte, permisos, cola y acciones de pago existentes.
+
 EMAIL_ENABLED desactivado por defecto; START_BACKGROUND_JOBS debe estar activo para reintentos/resumen. Demo nunca lee credenciales ni envía, incluso con flag activo. La activación no envía confirmaciones históricas. El resumen de hoy se puede recuperar hasta medianoche; no se acumulan resúmenes atrasados. Restaurar una copia antigua del volumen puede perder marcas de enviados: documentado en rollout.
 
 Pruebas: fechas Colombia y cambio de año, importes y cantidades, vacíos, escape/inyección, contrato Gmail, errores/permisos, duplicados y recuperación del diario, concurrencia, estados ambiguos, destino de login, demo, comprobación visual y smoke HTTP aislado. Lint/typecheck/tests/build y revisión safe-code-review antes de entregar. Rollout y reversa en `rollout.md`.

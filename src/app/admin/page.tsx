@@ -10,6 +10,7 @@ import { Admin } from "@/components/admin";
 import { supabaseStatus } from "@/server/supabase";
 import { passwordConfigured } from "@/server/password-auth";
 import { PasswordLogin } from "@/components/password-login";
+import { adminView } from "@/lib/admin-navigation";
 export const dynamic = "force-dynamic";
 async function requestTime() {
   await connection();
@@ -22,7 +23,9 @@ export default async function AdminPage({
 }) {
   const session = await adminSession(),
     c = runtime(),
-    query = await searchParams;
+    query = await searchParams,
+    requestedView = adminView(query.view),
+    returnQuery = requestedView ? "?returnTo=" + requestedView : "";
   if (!session)
     return (
       <main className="login-page">
@@ -46,14 +49,14 @@ export default async function AdminPage({
                 Demostración local con datos ficticios. No utiliza tu cuenta de
                 Google.
               </p>
-              <form action={"/api/auth/demo" + (query.view === "checkout" ? "?returnTo=checkout" : "")} method="post">
+              <form action={"/api/auth/demo" + returnQuery} method="post">
                 <button className="button" type="submit">
                   Entrar a la demostración <ArrowRight size={18} />
                 </button>
               </form>
             </>
           ) : googleConfigured() ? (
-            <a className="button" href={"/api/auth/google" + (query.view === "checkout" ? "?returnTo=checkout" : "")}>
+            <a className="button" href={"/api/auth/google" + returnQuery}>
               <span className="google-letter" aria-hidden="true">
                 G
               </span>{" "}
@@ -76,6 +79,7 @@ export default async function AdminPage({
   return (
     <Admin
       initialCheckoutOnly={query.view === "checkout"}
+      initialUnpaidOnly={query.view === "unpaid-records"}
       initialNow={initialNow}
       initial={{
         ...view,

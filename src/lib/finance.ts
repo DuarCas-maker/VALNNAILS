@@ -32,3 +32,8 @@ export function recordTotals(state: DataState, record: ServiceRecord) {
     settled: paid >= total,
   };
 }
+
+export function selectServiceRecords(state: DataState, unpaidOnly = false) {
+  return state.records.filter(record => !unpaidOnly ||
+    (record.status === "active" && recordTotals(state, record).balance > 0)).reverse();
+}

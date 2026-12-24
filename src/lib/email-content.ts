@@ -1,8 +1,8 @@
 import { DateTime } from "luxon";
 import { businessName } from "./branding";
-import { ADMIN_CHECKOUT_PATH } from "./admin-navigation";
+import { ADMIN_CHECKOUT_PATH, ADMIN_UNPAID_RECORDS_PATH } from "./admin-navigation";
 import { selectAgendaAppointments } from "./agenda";
-import { appointmentBase, recordTotals } from "./finance";
+import { appointmentBase, recordTotals, selectServiceRecords } from "./finance";
 import { localTime, money, priceRange } from "./format";
 import { ZONE, type Appointment, type DataState, type Payment, type ServiceLine } from "./model";
 
@@ -78,13 +78,14 @@ export function dailyEmailReport(state: DataState, now: number) {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const appointments = selectAgendaAppointments(state.appointments, { status: "upcoming", date: tomorrow, search: "" }, now);
   const checkout = selectAgendaAppointments(state.appointments, { status: "upcoming", date: "", search: "", checkoutOnly: true }, now);
+  const unpaidRecords = selectServiceRecords(state, true);
   const totals = records.reduce((sum, record) => {
     const value = recordTotals(state, record);
     return { services: sum.services + record.lines.length, valueCOP: sum.valueCOP + value.total,
       collectedCOP: sum.collectedCOP + value.paid, balanceCOP: sum.balanceCOP + value.balance };
   }, { services: 0, valueCOP: 0, collectedCOP: 0, balanceCOP: 0 });
-  return { today, tomorrow, records, appointments, checkout, totals,
-    empty: !records.length && !appointments.length && !checkout.length };
+  return { today, tomorrow, records, appointments, checkout, unpaidRecords, totals,
+    empty: !records.length && !appointments.length && !checkout.length && !unpaidRecords.length };
 }
 
 export function buildDailyEmail(state: DataState, now: number, appUrl: string, includeEmpty = false): EmailContent | null {
@@ -94,7 +95,10 @@ export function buildDailyEmail(state: DataState, now: number, appUrl: string, i
   const origin = new URL(appUrl);
   if (!["https:", "http:"].includes(origin.protocol)) throw new Error("EMAIL_URL");
   const manage = origin.origin + ADMIN_CHECKOUT_PATH;
-  const preview = `${report.records.length} atenciones hoy · ${report.appointments.length} citas mañana · ${report.checkout.length} por gestionar`;
+  const payments = origin.origin + ADMIN_UNPAID_RECORDS_PATH;
+  const preview = `${report.records.length} atenciones hoy · ${report.appointments.length} citas mañana · ${report.checkout.length} por gestionar · ${report.unpaidRecords.length} pendientes de pago`;
+  const checkoutCount = `${report.checkout.length === 1 ? "cita lista" : "citas listas"} para terminar la gestión`;
+  const unpaidCount = report.unpaidRecords.length === 1 ? "atención realizada pendiente de pago" : "atenciones realizadas pendientes de pago";
   const todayRows = report.records.map(record => {
     const total = recordTotals(state, record);
     return detail(record.name, serviceList(record.lines), `${money(total.total)} realizados · ${money(total.paid)} cobrados${total.balance ? ` · ${money(total.balance)} de saldo` : ""}`);
@@ -103,15 +107,27 @@ export function buildDailyEmail(state: DataState, now: number, appUrl: string, i
     serviceList(appointment.lines), `${money(appointmentBase(appointment))} base`)).join("");
   const checkoutRows = report.checkout.map(appointment => detail(appointment.name,
     `${fullDate(appointment.start)} · ${localTime(appointment.start)} · ${serviceList(appointment.lines)}`)).join("");
+  const unpaidRows = report.unpaidRecords.map(record => detail(record.name,
+    `${fullDate(record.date)} · ${serviceList(record.lines)}`, `Saldo pendiente: ${money(recordTotals(state, record).balance)}`)).join("");
   const body = paragraph(escapeEmail(date))
     + `<div style="background:#F4EDF7;border-radius:10px;padding:20px;margin:20px 0"><p style="margin:0 0 12px;font-size:13px;color:#6B5B73">${report.records.length} atenciones · ${report.totals.services} servicios realizados</p><p style="margin:0 0 5px;font-size:12px;color:#6B5B73">VALOR REALIZADO HOY</p><p style="margin:0 0 14px;font:normal 34px Georgia,serif;color:#48245E">${escapeEmail(money(report.totals.valueCOP))}</p><p style="margin:0;font-size:13px;line-height:1.8">Cobrado: <strong>${escapeEmail(money(report.totals.collectedCOP))}</strong><br>Saldo de estas atenciones: <strong>${escapeEmail(money(report.totals.balanceCOP))}</strong></p></div>`
     + heading("Así fue tu día", "Atenciones registradas hoy, incluidas las que no tenían reserva")
     + (todayRows ? table(todayRows) : empty("Hoy no hay atenciones registradas."))
     + heading("Tu agenda de mañana", `${fullDate(report.tomorrow)} · ${report.appointments.length} citas`)
     + (tomorrowRows ? table(tomorrowRows) : empty("Mañana no tienes citas confirmadas."))
-    + `<div style="margin:28px 0 18px;padding:20px;background:#F4EDF7;border:1px solid #E5D5ED;border-radius:10px"><h2 style="margin:0 0 12px;color:#48245E;font:normal 24px Georgia,serif">Pendientes por gestionar agendamiento</h2><p style="margin:0 0 5px;font-size:14px;color:#48245E"><strong style="font:normal 34px Georgia,serif">${report.checkout.length}</strong> ${report.checkout.length === 1 ? "cita lista" : "citas listas"} para confirmar pago</p><p style="margin:0 0 16px;color:#6B5B73;font-size:12px">Todas las fechas · pendientes de registrar la atención y el pago</p><p style="margin:0 0 18px"><a href="${escapeEmail(manage)}" style="display:inline-block;background:#48245E;color:#FFFFFF;padding:14px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Ver todos los pendientes</a></p>${checkoutRows ? table(checkoutRows) : empty("Tu agenda está al día: no hay citas listas para confirmar pago.")}</div>`
-    + paragraph('<span style="font-size:12px;color:#6B5B73">El enlace abre Agendamiento con el filtro «Listas para confirmar pago». Si necesitas ingresar, el filtro se conserva.</span>')
-    + `<p style="margin:20px 0 0;font-size:12px;color:#6B5B73">Datos al ${escapeEmail(localTime(new Date(now).toISOString()))}. Cobrado y saldo corresponden a las atenciones de hoy.</p>`;
-  const text = `${brand} · Resumen de tu día\n${date}\n${preview}\n\nValor realizado: ${money(report.totals.valueCOP)}\nCobrado: ${money(report.totals.collectedCOP)}\nSaldo de las atenciones de hoy: ${money(report.totals.balanceCOP)}\n\nASÍ FUE TU DÍA\n${report.records.map(record => `${record.name}: ${serviceList(record.lines)} · ${money(recordTotals(state, record).total)}`).join("\n") || "Sin atenciones registradas."}\n\nAGENDA DE MAÑANA · ${fullDate(report.tomorrow)}\n${report.appointments.map(appointment => `${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas confirmadas."}\n\nPENDIENTES POR GESTIONAR AGENDAMIENTO · TODAS LAS FECHAS\n${report.checkout.length} citas listas para confirmar pago.\nVer todos los pendientes: ${manage}\n\n${report.checkout.map(appointment => `${fullDate(appointment.start)} ${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas listas para confirmar pago."}\n\nHorarios de Colombia. Datos al ${localTime(new Date(now).toISOString())}.`;
+    + `<div style="margin:28px 0 18px;padding:20px;background:#F4EDF7;border:1px solid #E5D5ED;border-radius:10px"><h2 style="margin:0 0 12px;color:#48245E;font:normal 24px Georgia,serif">Pendientes por gestionar agendamiento</h2><p style="margin:0 0 5px;font-size:14px;color:#48245E"><strong style="font:normal 34px Georgia,serif">${report.checkout.length}</strong> ${checkoutCount}</p><p style="margin:0 0 16px;color:#6B5B73;font-size:12px">Todas las fechas · pendientes de registrar la atención y completar la gestión</p><p style="margin:0 0 18px"><a href="${escapeEmail(manage)}" style="display:inline-block;background:#48245E;color:#FFFFFF;padding:14px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Ver todos los pendientes</a></p>${checkoutRows ? table(checkoutRows) : empty("Tu agenda está al día: no hay citas listas para terminar la gestión.")}</div>`
+    + paragraph('<span style="font-size:12px;color:#6B5B73">El enlace abre Agendamiento con el filtro «Listas para terminar la gestión». Si necesitas ingresar, el filtro se conserva.</span>')
+    + `<div style="margin:28px 0 18px;padding:20px;background:#F4EDF7;border:1px solid #E5D5ED;border-radius:10px"><h2 style="margin:0 0 12px;color:#48245E;font:normal 24px Georgia,serif">Pendientes de pago</h2><p style="margin:0 0 5px;font-size:14px;color:#48245E"><strong style="font:normal 34px Georgia,serif">${report.unpaidRecords.length}</strong> ${unpaidCount}</p><p style="margin:0 0 16px;color:#6B5B73;font-size:12px">Todas las fechas · incluye pagos parciales con saldo pendiente</p><p style="margin:0 0 18px"><a href="${escapeEmail(payments)}" style="display:inline-block;background:#48245E;color:#FFFFFF;padding:14px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Ver servicios realizados</a></p>${unpaidRows ? table(unpaidRows) : empty("Estás al día: no hay atenciones pendientes de pago.")}</div>`
+    + paragraph('<span style="font-size:12px;color:#6B5B73">El enlace abre Servicios realizados con el filtro «Pendientes de pago» para registrar los pagos que faltan. Si necesitas ingresar, el filtro se conserva.</span>')
+    + `<p style="margin:20px 0 0;font-size:12px;color:#6B5B73">Datos al ${escapeEmail(localTime(new Date(now).toISOString()))}. Los totales del día corresponden a las atenciones de hoy; los pendientes incluyen todas las fechas.</p>`;
+  const text = [
+    `${brand} · Resumen de tu día\n${date}\n${preview}`,
+    `Valor realizado: ${money(report.totals.valueCOP)}\nCobrado: ${money(report.totals.collectedCOP)}\nSaldo de las atenciones de hoy: ${money(report.totals.balanceCOP)}`,
+    "ASÍ FUE TU DÍA\n" + (report.records.map(record => `${record.name}: ${serviceList(record.lines)} · ${money(recordTotals(state, record).total)}`).join("\n") || "Sin atenciones registradas."),
+    `AGENDA DE MAÑANA · ${fullDate(report.tomorrow)}\n` + (report.appointments.map(appointment => `${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas confirmadas."),
+    `PENDIENTES POR GESTIONAR AGENDAMIENTO · TODAS LAS FECHAS\n${report.checkout.length} ${checkoutCount}.\nVer todos los pendientes: ${manage}\n\n` + (report.checkout.map(appointment => `${fullDate(appointment.start)} ${localTime(appointment.start)} · ${appointment.name}: ${serviceList(appointment.lines)}`).join("\n") || "Sin citas listas para terminar la gestión."),
+    `PENDIENTES DE PAGO · TODAS LAS FECHAS\n${report.unpaidRecords.length} ${unpaidCount}.\nVer servicios realizados: ${payments}\n\n` + (report.unpaidRecords.map(record => `${fullDate(record.date)} · ${record.name}: ${serviceList(record.lines)} · Saldo pendiente: ${money(recordTotals(state, record).balance)}`).join("\n") || "Sin atenciones pendientes de pago."),
+    `Horarios de Colombia. Datos al ${localTime(new Date(now).toISOString())}.`,
+  ].join("\n\n");
   return { subject: `Tu día en ${brand} · ${report.today}`, html: frame(brand, "Tu resumen diario", "Un vistazo a tu agenda.", preview, body), text };
 }

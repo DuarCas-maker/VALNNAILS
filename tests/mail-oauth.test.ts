@@ -13,7 +13,7 @@ test("correo OAuth: solicita gmail.send al activarse y guarda solo el destino pe
     GOOGLE_CLIENT_ID: "synthetic-client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "synthetic-secret",
     SESSION_SECRET: randomBytes(48).toString("base64url"), TOKEN_ENCRYPTION_KEY: randomBytes(48).toString("base64url"),
     EMAIL_ENABLED: "true", STORAGE_PROVIDER: "supabase" });
-  for (const [query, expected] of [["checkout", "/admin?view=checkout"], ["https://evil.example.test", "/admin"]]) {
+  for (const [query, expected] of [["checkout", "/admin?view=checkout"], ["unpaid-records", "/admin?view=unpaid-records"], ["https://evil.example.test", "/admin"]]) {
     const response = await GET(new Request("https://agenda.example.test/api/auth/google?" + new URLSearchParams({ returnTo: query })));
     assert.equal(response.status, 307);
     const location = new URL(response.headers.get("location")!);

@@ -30,7 +30,7 @@ export function AppointmentActions({ appointment, now, busy, connected, onAssign
       </button>
       <button type="button" className="button" disabled={busy || !connected || !started}
         aria-describedby={!started ? helpId : undefined} onClick={onCheckout}>
-        <CreditCard size={16} /> Confirmar pago
+        <Check size={16} /> Terminar gestión
       </button>
       <button type="button" className="button secondary" disabled={busy || !connected} onClick={onReschedule}>
         <CalendarClock size={16} /> Reagendar

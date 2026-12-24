@@ -32,7 +32,7 @@ import type { AdminData, Appointment, ServiceRecord, Audit } from "@/lib/model";
 import { ZONE } from "@/lib/model";
 import type { AdminCommand } from "@/lib/validation";
 import { duration, localDate, localTime, money } from "@/lib/format";
-import { appointmentBase, recordTotals, verifiedDeposits } from "@/lib/finance";
+import { appointmentBase, recordTotals, selectServiceRecords, verifiedDeposits } from "@/lib/finance";
 import { appointmentTiming, nextAgendaUpdate, selectAgendaAppointments } from "@/lib/agenda";
 import { businessName } from "@/lib/branding";
 import { Brand } from "./brand";
@@ -76,13 +76,13 @@ function subscribeMobile(change: () => void) {
   const media = window.matchMedia(mobileQuery); media.addEventListener("change", change);
   return () => media.removeEventListener("change", change);
 }
-export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { initial: AdminData; initialNow: number; initialCheckoutOnly?: boolean }) {
+export function Admin({ initial, initialNow, initialCheckoutOnly = false, initialUnpaidOnly = false }: { initial: AdminData; initialNow: number; initialCheckoutOnly?: boolean; initialUnpaidOnly?: boolean }) {
   const router = useRouter();
   const [now, setNow] = useState(initialNow);
   const mobile = useSyncExternalStore(subscribeMobile, () => window.matchMedia(mobileQuery).matches, () => false);
   const sidebar = useRef<HTMLElement>(null);
   const [data, setData] = useState(initial),
-    [tab, setTab] = useState("agenda"),
+    [tab, setTab] = useState(initialUnpaidOnly ? "records" : "agenda"),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState<{
       message: string;
@@ -93,6 +93,7 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
     [filterDate, setFilterDate] = useState(""),
     [status, setStatus] = useState("upcoming"),
     [checkoutOnly, setCheckoutOnly] = useState(initialCheckoutOnly),
+    [unpaidOnly, setUnpaidOnly] = useState(initialUnpaidOnly),
     [catalogOpen, setCatalogOpen] = useState(false),
     [employeeOpen, setEmployeeOpen] = useState(false),
     [booking, setBooking] = useState<{ appointment?: Appointment; start?: string } | null>(null),
@@ -224,6 +225,7 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
     pending = state.payments.filter((p) => p.status === "pending");
   const appointments = selectAgendaAppointments(state.appointments,
     { status, date: filterDate, search, checkoutOnly }, now);
+  const records = selectServiceRecords(state, unpaidOnly);
 
   return (
     <NoticeContext.Provider value={notice}>
@@ -438,7 +440,7 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
                         className={"button" + (checkoutOnly ? "" : " secondary")}
                         aria-pressed={checkoutOnly} onClick={() => setCheckoutOnly(value => !value)}>
                         {checkoutOnly ? <Check size={16} /> : <Wallet size={16} />}
-                        Listas para confirmar pago
+                        Listas para terminar la gestión
                       </button>}
                     </div>
                   </div>
@@ -563,7 +565,7 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
                   {!appointments.length && (
                     <Empty
                       icon={<CalendarDays size={32} strokeWidth={1.3} />}
-                      title={checkoutOnly ? "No hay citas listas para confirmar pago" : "No hay citas para mostrar"}
+                      title={checkoutOnly ? "No hay citas listas para terminar la gestión" : "No hay citas para mostrar"}
                       text={checkoutOnly ? "Desactiva el filtro para volver a ver todos los agendamientos." : "Comparte tu enlace de reservas. Las citas aparecerán aquí cuando tus clientas agenden."}
                     />
                   )}
@@ -575,14 +577,18 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
             )}
             {tab === "records" && (
               <section className="admin-panel">
-                <div className="section-title">
+                <div className={"section-title " + actionStyles.agendaHeading}>
                   <div>
                     <h2>Registros</h2>
-                    <p>Base + extra = total a cobrar.</p>
+                    <p>{unpaidOnly ? "Atenciones realizadas de todas las fechas con saldo pendiente." : "Base + extra = total a cobrar."}</p>
                   </div>
-                  <span className="tag neutral">
-                    {state.records.length} registros
-                  </span>
+                  <div className={actionStyles.headingActions}>
+                    <span className="tag neutral">{records.length} registros</span>
+                    <button type="button" className={"button" + (unpaidOnly ? "" : " secondary")}
+                      aria-pressed={unpaidOnly} onClick={() => setUnpaidOnly(value => !value)}>
+                      {unpaidOnly ? <Check size={16} /> : <Wallet size={16} />} Pendientes de pago
+                    </button>
+                  </div>
                 </div>
                 <div className={"table-scroll " + actionStyles.recordScroll}>
                   <table className={"records-table " + actionStyles.recordTable}>
@@ -600,7 +606,7 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
                       </tr>
                     </thead>
                     <tbody>
-                      {[...state.records].reverse().map((r) => {
+                      {records.map((r) => {
                         const totals = recordTotals(state, r),
                           base = r.lines.reduce((sum, l) => sum + l.baseCOP, 0),
                           extra = r.lines.reduce((sum, l) => sum + l.extraCOP, 0);
@@ -687,11 +693,11 @@ export function Admin({ initial, initialNow, initialCheckoutOnly = false }: { in
                     </tbody>
                   </table>
                 </div>
-                {!state.records.length && (
+                {!records.length && (
                   <Empty
                     icon={<ClipboardList size={32} strokeWidth={1.3} />}
-                    title="Cada servicio merece quedar registrado."
-                    text="Registra una visita desde su cita o utiliza “Registrar servicio” para una atención sin reserva."
+                    title={unpaidOnly ? "No hay atenciones pendientes de pago" : "Cada servicio merece quedar registrado."}
+                    text={unpaidOnly ? "Desactiva el filtro para ver todos los servicios realizados." : "Registra una visita desde su cita o utiliza “Registrar servicio” para una atención sin reserva."}
                   />
                 )}
               </section>
@@ -1158,7 +1164,7 @@ function AppointmentDialog({
           aria-describedby={!appointmentHasStarted(a, now) ? "detail-checkout-help" : undefined}
           onClick={onRecord}
         >
-          <Wallet size={16} /> Confirmar pago
+          <ClipboardList size={16} /> Terminar gestión
         </button>
       </div>
       {a.status === "confirmed" && !appointmentHasStarted(a, now) && <p className="muted" id="detail-checkout-help">{FUTURE_CHECKOUT_MESSAGE}</p>}
